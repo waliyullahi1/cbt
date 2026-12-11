@@ -11,9 +11,10 @@
       class="fixed inset-0 -z-10 hidden bg-cover bg-center sm:block"
       style="background-image: url('./Image/background.png')"
     />
-
+   <UpdateDialog />
     <!-- NAVIGATION (desktop / tablet only; phones use the header + tab bar below) -->
     <div class="hidden sm:contents">
+    
       <NavigationNavbar
         @dictionary="openBook({ component: 'DICTIONARY' })"
         @bookmarks="openBook({ component: 'BOOKMARKS' })"
@@ -53,6 +54,7 @@
             <header
               class="shrink-0 b text-ite"
             >
+           
               <div class="flex h-12 items-center gap-1 px-2">
                 <button
                   type="button"
@@ -66,7 +68,7 @@
                 <div class="flex min-w-0 flex-1 items-center gap-2.5">
                   
                   <span class="truncate text-[15px] font-bold tracking-tight">
-                    ExamTips
+                    ExamTips 
                   </span>
                 </div>
 
@@ -405,6 +407,12 @@
           >
             <Bookmarks @gohome="closeBook" />
           </div>
+          <div
+            v-else-if="appState.currentPage === 'ExamRuiz'"
+            class="min-h-full w-full max-w-full min-w-0 overflow-x-hidden"
+          >
+            <ExamRuiz @gohome="closeBook" />
+          </div>
 
           <!-- PROFILE (placeholder until you build the page) -->
           <div
@@ -412,6 +420,13 @@
             class="min-h-full w-full max-w-full min-w-0 overflow-x-hidden"
           >
          <UserProfile @gohome="closeBook" />
+          </div>
+
+          <div
+            v-else-if="appState.currentPage === 'TEACHERMARKETPLACE'"
+            class="min-h-full w-full max-w-full min-w-0 overflow-x-hidden"
+          >
+         <TeacherMarketPlace @gohome="closeBook" />
           </div>
         </section>
 
@@ -500,6 +515,8 @@ const dashboardItems = [
     route: "/practice/utme",
     component: "UTME",
   },
+   
+
 
   {
     title: "Classroom",
@@ -560,6 +577,31 @@ const dashboardItems = [
     route: "/leaderboard",
     component: "LEADERBOARD",
   },
+
+
+{
+  title: "Past Question",
+  description: "Access exam preparation resources and practice questions.",
+  shortDescription: "Prepare smarter and improve your exam performance.",
+  icon: "ph:exam",
+  class: "bg-purple-100 text-purple-900",
+  circle: "bg-[#EDE9FE]",
+  iconColor: "text-[#7C3AED]",
+  route: "/practice/utme",
+  component: "ExamRuiz",
+},
+{
+  title: "Teacher Market",
+  description: "Discover teachers and connect with qualified tutors.",
+  shortDescription: "Find experienced teachers for your preferred subjects.",
+  icon: "ph:users-three",
+  class: "bg-pink-100 text-pink-900",
+  circle: "bg-[#FCE7F3]",
+  iconColor: "text-[#DB2777]",
+  route: "/teacher-market",
+  component: "TEACHERMARKETPLACE",
+}
+
 ]
 
 // ============================================================
@@ -633,6 +675,7 @@ const quickAccess = [
     title: "Teachers",
     description: "Find expert teachers",
   },
+  
 ]
 
 // ============================================================
@@ -654,14 +697,14 @@ const tabs = [
   {
     key: "HOME",
     label: "Home",
-    icon: "ph:house",
+    icon: "lucide:house",
     iconActive: "ph:house-fill",
     component: "",
   },
   {
     key: "CLASS",
     label: "Learn",
-    icon: "ph:book-open",
+    icon: "lucide:book-open",
     iconActive: "ph:book-open-fill",
     component: "CLASS",
   },
@@ -676,9 +719,10 @@ const tabs = [
     key: "PROFILE",
     label: "Profile",
     icon: "lucide:user",
-    iconActive: "lucide:user-fill",
+    iconActive: "ph:user-fill",
     component: "PROFILE",
   },
+  
 ]
 
 const activeTab = computed(() =>

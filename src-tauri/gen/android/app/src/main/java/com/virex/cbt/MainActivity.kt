@@ -1,18 +1,27 @@
 package com.virex.cbt
 
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.DisplayMetrics
+import android.util.Log
 import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.google.firebase.messaging.FirebaseMessaging
 
 class MainActivity : TauriActivity() {
   @Volatile private var appReady = false
@@ -21,6 +30,12 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun ready() { appReady = true }
   }
+
+  // Result of the system "Allow notifications?" dialog
+  private val notifPermissionLauncher =
+    registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+      Log.d("FCM", "notification permission granted: $granted")
+    }
 
   // Ignore the phone's Font size and Display size settings
   override fun attachBaseContext(newBase: Context) {
@@ -53,6 +68,55 @@ class MainActivity : TauriActivity() {
       WindowInsetsCompat.CONSUMED
     }
     ViewCompat.requestApplyInsets(content)
+
+    // Notifications: channel, permission (first launch only) and Firebase token
+    createNotificationChannel()
+    askNotificationPermissionOnce()
+    setupPushToken()
+  }
+
+  private fun createNotificationChannel() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      val channel = NotificationChannel(
+        "examtips-reminders",
+        "ExamTips Reminders",
+        NotificationManager.IMPORTANCE_HIGH
+      ).apply { description = "Study reminders and examination updates" }
+      manager.createNotificationChannel(channel)
+    }
+  }
+
+  // Shows the system permission dialog only the first time the app opens
+  private fun askNotificationPermissionOnce() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+
+    val granted = ContextCompat.checkSelfPermission(
+      this, Manifest.permission.POST_NOTIFICATIONS
+    ) == PackageManager.PERMISSION_GRANTED
+    if (granted) return
+
+    val prefs = getSharedPreferences("push", MODE_PRIVATE)
+    if (prefs.getBoolean("asked", false)) return
+    prefs.edit().putBoolean("asked", true).apply()
+
+    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+  }
+
+  // Gets the Firebase token, keeps it for the web side, joins the "all" topic
+  private fun setupPushToken() {
+    try {
+      FirebaseMessaging.getInstance().token
+        .addOnSuccessListener { token ->
+          Log.d("FCM", "token: $token")
+          getSharedPreferences("push", MODE_PRIVATE)
+            .edit().putString("token", token).apply()
+          FirebaseMessaging.getInstance().subscribeToTopic("all")
+        }
+        .addOnFailureListener { e -> Log.w("FCM", "token failed", e) }
+    } catch (e: Exception) {
+      Log.w("FCM", "Firebase not ready", e)
+    }
   }
 
   override fun onWebViewCreate(webView: WebView) {
@@ -65,7 +129,13 @@ class MainActivity : TauriActivity() {
     webView.setBackgroundColor(0xFFEEF5FF.toInt())
     webView.addJavascriptInterface(SplashBridge(), "SplashBridge")
 
+    // Copies bundled databases out of the APK (used by databaseBootstrap.ts)
+    webView.addJavascriptInterface(DbInstaller(this), "DbInstaller")
+
     // Background update download + install
     webView.addJavascriptInterface(AppUpdater(this), "AppUpdater")
+
+    // Push token for the web side
+    webView.addJavascriptInterface(PushBridge(this), "PushBridge")
   }
 }

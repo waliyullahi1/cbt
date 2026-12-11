@@ -41,7 +41,10 @@ pub fn run() {
         // other secret material in the platform keychain.
         //
         .plugin(tauri_plugin_keyring_store::init())
-
+        // ==========================================
+        // NOTIFICATION 
+        // ==========================================
+        .plugin(tauri_plugin_notification::init())
         // ==========================================
         // OPENER
         // ==========================================

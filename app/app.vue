@@ -49,11 +49,13 @@
     v-else 
     class="pt-[env(safe-area-inset-top)] h-dvh w-dvw overflow-hidden"
   >
-   <UpdateBanner />
+
     <NuxtLayout>
-      
+     
       <NuxtPage />
+      
     </NuxtLayout>
+   
   </div>
  </div>
  
@@ -67,12 +69,10 @@ import {
 } from "vue"
 
 import {
-  initializeDatabases,
+  initializeDatabases,  getDictDB,
 } from "~/utils/databases"
 
-import {
-  initializeBundledDatabases,
-} from "~/utils/database/databaseBootstrap"
+
 
 import {
   setCopyFinished,
@@ -350,23 +350,35 @@ async function runStep(
 }
 
 function startDatabaseCopyInBackground(): void {
-  if (!import.meta.client || databaseCopyPromise) {
+  if (!import.meta.client) {
+    return
+  }
+
+  // Tauri app (desktop and Android): no database copying any more.
+  // Temporary test: try to open the dictionary and log the result.
+  if (isTauri()) {
+    getDictDB()
+      .then(() => console.info("[dictionary] opened OK"))
+      .catch((error) => console.error("[dictionary] FAILED", error))
+    return
+  }
+
+  // Browser (PWA): still downloads its databases.
+  if (databaseCopyPromise) {
     return
   }
 
   databaseCopyPromise = (async () => {
-    if (isTauri()) {
-      await initializeBundledDatabases()
-    } else {
-      await installWebDatabases(WEB_DB_VERSION)
-    }
-
+    await installWebDatabases(WEB_DB_VERSION)
     await initializeDatabases()
     setCopyFinished()
-    startupLog("Database copy completed; writable database is ready")
+    startupLog("Web database install completed; writable database is ready")
   })().catch((error) => {
     databaseCopyPromise = null
-    startupLogError("Background database copy failed; continuing with bundled data", error)
+    startupLogError(
+      "Background web database install failed; continuing with bundled data",
+      error,
+    )
   })
 }
 

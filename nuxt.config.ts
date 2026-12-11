@@ -2,7 +2,7 @@ import tailwindcss from "@tailwindcss/vite";
 
 const host = process.env.TAURI_DEV_HOST;
 const isTauriBuild = Boolean(process.env.TAURI_ENV_PLATFORM);
-console.log("API URL from env:", process.env.NUXT_PUBLIC_API_URL);
+console.log("API ww URL from env:", process.env.NUXT_PUBLIC_API_URL);
 
 export default defineNuxtConfig({
   compatibilityDate: "2025-07-15",
@@ -50,7 +50,7 @@ export default defineNuxtConfig({
       start_url: "/",
       scope: "/",
       display: "standalone",
-      orientation: "portrait",
+      orientation: "porrait",
 
       background_color: "#ffffff",
       theme_color: "#1F319D",
@@ -289,15 +289,19 @@ export default defineNuxtConfig({
   // ICON CONFIGURATION
   // --------------------------------------------------
 
-  icon: {
-    provider: "none",
+// ICON CONFIGURATION
 
-    clientBundle: {
-      scan: true,
-      includeCustomCollections: true,
-      icons: ["logos:google-icon"],
-    },
+icon: {
+  provider: "none",
+
+  clientBundle: {
+    scan: true,
+    includeCustomCollections: true,
+    icons: [
+      "logos:google-icon",
+    ],
   },
+},
 
   // --------------------------------------------------
   // SEO CONFIGURATION
@@ -305,7 +309,7 @@ export default defineNuxtConfig({
 
   site: {
     url: "https://www.examtips.abanise.com",
-    name: "ExamTips",
+    name: "Eamips",
   },
 
   // --------------------------------------------------

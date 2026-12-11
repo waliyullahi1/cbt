@@ -1,14 +1,17 @@
-// ✅ WEB CHANGE 1 of 5
 // "import type" means the Tauri SQL plugin is used only for TypeScript types,
 // so it is not bundled into the browser build.
 import type Database from "@tauri-apps/plugin-sql"
 import { readTextFile } from "@tauri-apps/plugin-fs"
 import { resolveResource } from "@tauri-apps/api/path"
 import { isSoftwareActivated } from "~/composables/useSoftwareSecurity"
-// ✅ loadDatabase = Tauri SQL in the app, SQLite WASM in the browser
+// loadDatabase = Tauri SQL in the app, SQLite WASM in the browser
 import { loadDatabase, isTauriApp } from "~/utils/web/webSqlite"
 import { getIsCopyFinished } from "~/utils/database/databaseCopyState"
-import { initializeBundledDatabases } from "~/utils/database/databaseBootstrap"
+import {
+  getBundledConnectionString,
+  buildConnectionString,
+} from "~/utils/database/databaseBootstrap"
+
 type DatabaseName =
   | "cbt.db"
   | "questions.db"
@@ -1029,7 +1032,28 @@ async function initializeDictionaryDatabase(
 
 
 // ============================================================
-// GET CBT DATABASE
+// CONNECTION STRING (uses the folder that was actually writable)
+// ============================================================
+
+async function resolveConnectionString(
+  connectionString: string,
+): Promise<string> {
+  if (!isTauriApp()) return connectionString
+
+  const [file, options = ""] = connectionString
+    .replace(/^sqlite:/, "")
+    .split("?")
+
+  if (!file) {
+    throw new Error(`Invalid database connection string: ${connectionString}`)
+  }
+
+  return buildConnectionString(file, options)
+}
+
+
+// ============================================================
+// OPEN WRITABLE / DICTIONARY DATABASE
 // ============================================================
 
 async function openAndInitializeDatabase(
@@ -1037,6 +1061,7 @@ async function openAndInitializeDatabase(
   initialize: (db: SqlDatabase) => Promise<void>,
   connectionString = `sqlite:${name}`,
   readOnly = false,
+  skipResolve = false,
 ): Promise<SqlDatabase> {
   if (databaseConnections[name]) {
     return databaseConnections[name]!
@@ -1050,14 +1075,15 @@ async function openAndInitializeDatabase(
       })
 
       try {
-        // ✅ WEB CHANGE 3 of 5
-        // Was: const db = await Database.load(connectionString)
-        const db = (await loadDatabase(connectionString)) as unknown as SqlDatabase
+        const db = (await loadDatabase(
+          skipResolve
+            ? connectionString
+            : await resolveConnectionString(connectionString),
+        )) as unknown as SqlDatabase
 
         if (!readOnly) {
           await db.execute("PRAGMA busy_timeout = 10000")
 
-          // ✅ WEB CHANGE 4 of 5
           // WAL is not supported by the browser's storage, so only Tauri uses it
           if (isTauriApp()) {
             await db.execute("PRAGMA journal_mode = WAL")
@@ -1098,6 +1124,10 @@ async function openAndInitializeDatabase(
   return databasePromises[name]!
 }
 
+// ============================================================
+// OPEN BUNDLED (READ-ONLY) CONTENT DATABASE
+// ============================================================
+
 async function openBundledContentDatabase(
   name: ContentDatabaseName
 ): Promise<SqlDatabase> {
@@ -1106,62 +1136,29 @@ async function openBundledContentDatabase(
   }
 
   if (!bundledContentPromises[name]) {
-        bundledContentPromises[name] = (async () => {
-      if (isTauriApp()) {
-        await initializeBundledDatabases()
-      }
+    bundledContentPromises[name] = (async () => {
+      const connectionString = isTauriApp()
+        ? await getBundledConnectionString(name)
+        : `sqlite:bundled-${name}?mode=ro`
 
-      const connectionString = `sqlite:bundled-${name}?mode=ro`
-
-      // ✅ WEB CHANGE 5 of 5
-      // Was: const db = await Database.load(connectionString)
       const db = (await loadDatabase(connectionString)) as unknown as SqlDatabase
 
       if (name === "questions.db") {
         await db.select(`
           SELECT
-            id,
-            question,
-            question_html,
-            options,
-            options_html,
-            answer,
-            examType,
-            subject,
-            year,
-            section,
-            topic,
-            category,
-            difficulty,
-            source,
-            solution,
-            solution_html,
-            imageUrl,
-            hasPassage,
-            passage,
-            passage_html,
-            country,
-            institution,
-            state
+            id, question, question_html, options, options_html, answer,
+            examType, subject, year, section, topic, category, difficulty,
+            source, solution, solution_html, imageUrl, hasPassage, passage,
+            passage_html, country, institution, state
           FROM questions
           LIMIT 0
         `)
       } else {
         await db.select(`
           SELECT
-            id,
-            topic_id,
-            subject_id,
-            topic_number,
-            slug,
-            title,
-            summary,
-            blocks,
-            search_text,
-            order_index,
-            teaching_score,
-            teaching_level,
-            teaching_feedback
+            id, topic_id, subject_id, topic_number, slug, title, summary,
+            blocks, search_text, order_index, teaching_score,
+            teaching_level, teaching_feedback
           FROM lessons
           LIMIT 0
         `)
@@ -1192,6 +1189,11 @@ async function openBundledContentDatabase(
   return bundledContentPromises[name]!
 }
 
+
+// ============================================================
+// GET CBT DATABASE
+// ============================================================
+
 function getInitializedDatabase(name: DatabaseName): Promise<SqlDatabase> {
   const db = databaseConnections[name]
   if (!db) {
@@ -1207,78 +1209,61 @@ export function getDB(): Promise<SqlDatabase> {
   return getInitializedDatabase("cbt.db")
 }
 
-
-// ============================================================
-// GET QUESTIONS DATABASE
-// ============================================================
-
 export function getQuestionsDB(): Promise<SqlDatabase> {
-
-  if (!isSoftwareActivated() || !getIsCopyFinished()) {
+  if (!isSoftwareActivated() || (!isTauriApp() && !getIsCopyFinished())) {
     return openBundledContentDatabase("questions.db")
   }
-
-  return openAndInitializeDatabase(
-    "questions.db",
-    initializeQuestionsDatabase
-  )
+  return openAndInitializeDatabase("questions.db", initializeQuestionsDatabase)
 }
-
-
-// ============================================================
-// GET LESSON DATABASE
-// ============================================================
 
 export function getLessonsDB(): Promise<SqlDatabase> {
-  if (!isSoftwareActivated() || !getIsCopyFinished()) {
+  if (!isSoftwareActivated() || (!isTauriApp() && !getIsCopyFinished())) {
     return openBundledContentDatabase("lessons.db")
   }
-
-  return openAndInitializeDatabase(
-    "lessons.db",
-    initializeLessonsSchema
-  )
+  return openAndInitializeDatabase("lessons.db", initializeLessonsSchema)
 }
 
 
-// ============================================================
-// GET DICTIONARY DATABASE
-// ============================================================
 
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(`${label} timed out after ${ms / 1000}s`)),
+      ms,
+    )
+    promise.then(
+      (value) => { clearTimeout(timer); resolve(value) },
+      (error) => { clearTimeout(timer); reject(error) },
+    )
+  })
+}
 export async function getDictDB(): Promise<SqlDatabase> {
-  if (isTauriApp()) {
-    await initializeBundledDatabases()
-  }
+  console.info("[dictionary] step 1: preparing file")
 
-  return openAndInitializeDatabase(
-    "dictionary.db",
-    initializeDictionaryDatabase,
-    "sqlite:bundled-dictionary.db?mode=ro",
-    true,
-  )
-}
-
-export function getDatabase(
-  connectionString: string
-): Promise<SqlDatabase> {
-  switch (connectionString) {
-    case "sqlite:cbt.db":
-    case "cbt.db":
-      return getDB()
-    case "sqlite:questions.db":
-    case "questions.db":
-      return getQuestionsDB()
-    case "sqlite:lessons.db":
-    case "lessons.db":
-      return getLessonsDB()
-    case "sqlite:dictionary.db":
-    case "dictionary.db":
-      return getDictDB()
-    default:
-      throw new Error(
-        `Unsupported database connection: ${connectionString}`
+  const connectionString = isTauriApp()
+    ? await withTimeout(
+        getBundledConnectionString("dictionary.db"),
+        60_000,
+        "Preparing the dictionary file",
       )
-  }
+    : "sqlite:bundled-dictionary.db?mode=ro"
+
+  console.info("[dictionary] step 2: opening", connectionString)
+
+  const db = await withTimeout(
+    openAndInitializeDatabase(
+      "dictionary.db",
+      initializeDictionaryDatabase,
+      connectionString,
+      true,
+      true,
+    ),
+    30_000,
+    "Opening the dictionary database",
+  )
+
+  console.info("[dictionary] step 3: ready")
+  return db
 }
 
 export async function initializeDatabase(): Promise<void> {

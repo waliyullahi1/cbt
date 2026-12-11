@@ -1,9 +1,15 @@
 import { getVersion } from "@tauri-apps/api/app"
-import { appConfigDir, join, resolveResource } from "@tauri-apps/api/path"
+import {
+  appConfigDir,
+  appLocalDataDir,
+  appDataDir,
+  join,
+  resolveResource,
+} from "@tauri-apps/api/path"
+import { convertFileSrc } from "@tauri-apps/api/core"
 import {
   exists,
   mkdir,
-  open,
   readFile,
   remove,
   rename,
@@ -11,265 +17,159 @@ import {
 } from "@tauri-apps/plugin-fs"
 import { isMobileTauri } from "~/utils/isMobileTauri"
 
-const bundledDatabases = [
-  "questions.db",
-  "lessons.db",
-  "dictionary.db",
-] as const
-
-const writableContentDatabases = [
-  "questions.db",
-  "lessons.db",
-] as const
+export type BundledDatabase = "questions.db" | "lessons.db" | "dictionary.db"
 
 const sqliteHeader = new Uint8Array([
   0x53, 0x51, 0x4c, 0x69, 0x74, 0x65, 0x20, 0x66,
   0x6f, 0x72, 0x6d, 0x61, 0x74, 0x20, 0x33, 0x00,
 ])
-const copyBufferSize = 256 * 1024
-const cacheVersionFileName = "bundled-databases.version"
+const dirKey = "cbt:database-dir"
 
-let initializationPromise: Promise<void> | null = null
+let cachedDir: string | null = null
+const extractPromises = new Map<BundledDatabase, Promise<void>>()
 
-function getPlatformName(): string {
-  if (typeof navigator !== "undefined" && /android/i.test(navigator.userAgent)) {
-    return "android"
-  }
-
-  if (isMobileTauri()) {
-    return "mobile"
-  }
-
-  return "desktop"
+function isMobile(): boolean {
+  return (
+    isMobileTauri() ||
+    (typeof navigator !== "undefined" && /android/i.test(navigator.userAgent))
+  )
 }
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-async function copyDatabase(
-  database: string,
-  source: string,
-  destination: string,
-  replaceDestination: boolean,
-): Promise<void> {
-  const temporary = `${destination}.installing`
-  let sourceExists = false
-  let destinationExists = await exists(destination)
-  let sourceFile: Awaited<ReturnType<typeof open>> | undefined
-  let destinationFile: Awaited<ReturnType<typeof open>> | undefined
+// Windows can return paths like \\?\C:\... which SQLite cannot open
+function stripVerbatimPrefix(path: string): string {
+  return path.replace(/^\\\\\?\\/, "")
+}
 
-  console.info("[database bootstrap] copy started", {
-    platform: getPlatformName(),
-    database,
-    sourceResolved: true,
-    sourceExists: false,
-    destinationExists,
-  })
+/* ---------- writable directory (subscribed databases live here) ---------- */
+
+async function isWritable(dir: string): Promise<boolean> {
+  try {
+    if (!(await exists(dir))) await mkdir(dir, { recursive: true })
+    const probe = await join(dir, "write-test.tmp")
+    await writeFile(probe, new Uint8Array([1]))
+    await remove(probe)
+    return true
+  } catch (error) {
+    console.warn("[database bootstrap] directory not writable", dir, error)
+    return false
+  }
+}
+
+export async function getDatabaseDir(): Promise<string> {
+  if (cachedDir) return cachedDir
 
   try {
-    sourceFile = await open(source, { read: true })
-    sourceExists = true
-    destinationFile = await open(temporary, {
-      write: true,
-      create: true,
-      truncate: true,
-    })
+    const saved = localStorage.getItem(dirKey)
+    if (saved && (await isWritable(saved))) return (cachedDir = saved)
+  } catch {}
 
-    const buffer = new Uint8Array(copyBufferSize)
-    const header = new Uint8Array(sqliteHeader.length)
-    let headerLength = 0
-    let bytesCopied = 0
-
-    while (true) {
-      const bytesRead = await sourceFile.read(buffer)
-      if (bytesRead === null) {
-        break
-      }
-      if (bytesRead === 0) {
-        continue
-      }
-
-      if (headerLength < header.length) {
-        const bytesToCapture = Math.min(
-          header.length - headerLength,
-          bytesRead,
-        )
-        header.set(
-          buffer.subarray(0, bytesToCapture),
-          headerLength,
-        )
-        headerLength += bytesToCapture
-      }
-
-      await destinationFile.write(buffer.subarray(0, bytesRead))
-      bytesCopied += bytesRead
-    }
-
-    if (
-      bytesCopied === 0 ||
-      headerLength !== sqliteHeader.length ||
-      !header.every((byte, index) => byte === sqliteHeader[index])
-    ) {
-      throw new Error("The bundled file is empty or is not a SQLite database.")
-    }
-
-    await sourceFile.close()
-    sourceFile = undefined
-    await destinationFile.close()
-    destinationFile = undefined
-
-    if (destinationExists && replaceDestination) {
-      await remove(destination)
-      destinationExists = false
-    }
-
-    if (!destinationExists) {
-      await rename(temporary, destination)
-    } else {
-      await remove(temporary)
-    }
-
-    if (!(await exists(destination))) {
-      throw new Error("The copied database is missing from application storage.")
-    }
-
-    console.info("[database bootstrap] copy succeeded", {
-      platform: getPlatformName(),
-      database,
-      sourceExists,
-      destinationExists: true,
-      bytesCopied,
-    })
-  } catch (error) {
-    for (const file of [sourceFile, destinationFile]) {
-      if (!file) {
-        continue
-      }
-
-      try {
-        await file.close()
-      } catch (closeError) {
-        console.error("[database bootstrap] failed to close a database file", {
-          platform: getPlatformName(),
-          database,
-          error: closeError,
-        })
-      }
-    }
-
+  for (const getDir of [appConfigDir, appLocalDataDir, appDataDir]) {
     try {
-      if (await exists(temporary)) {
-        await remove(temporary)
+      const dir = await getDir()
+      if (await isWritable(dir)) {
+        try { localStorage.setItem(dirKey, dir) } catch {}
+        return (cachedDir = dir)
       }
-    } catch (cleanupError) {
-      console.error("[database bootstrap] temporary-file cleanup failed", {
-        platform: getPlatformName(),
-        database,
-        error: cleanupError,
-      })
+    } catch (error) {
+      console.warn("[database bootstrap] could not resolve directory", error)
     }
+  }
+  throw new Error("No writable app directory found on this device.")
+}
 
-    console.error("[database bootstrap] copy failed", {
-      platform: getPlatformName(),
-      database,
-      stage: sourceExists ? "copy-or-validate" : "open-bundled-source",
-      sourceExists,
-      destinationExists,
-      error,
-    })
+/* ---------- Android only: extract ONE bundled database, once ---------- */
 
-    throw new Error(
-      `Could not prepare bundled database "${database}": ${errorMessage(error)}`,
-    )
+async function readBundled(source: string): Promise<Uint8Array> {
+  try {
+    return await readFile(source)
+  } catch (firstError) {
+    const response = await fetch(convertFileSrc(source))
+    if (!response.ok) throw firstError
+    return new Uint8Array(await response.arrayBuffer())
   }
 }
 
-async function initializeBundledDatabasesOnce(): Promise<void> {
-  const platform = getPlatformName()
-  const appConfig = await appConfigDir()
+async function extractBundledDatabase(name: BundledDatabase): Promise<void> {
+  const t0 = Date.now()
+  const dir = await getDatabaseDir()
+  const destination = await join(dir, `bundled-${name}`)
+  const markerPath = await join(dir, `bundled-${name}.version`)
+  const expected = `${await getVersion()}-4`
 
-  if (!(await exists(appConfig))) {
-    await mkdir(appConfig, { recursive: true })
-  }
-
-  console.info("[database bootstrap] application database directory ready", {
-    platform,
-    directoryExists: true,
-  })
-
-  const resources = new Map(
-    await Promise.all(
-      bundledDatabases.map(async (database) => [
-        database,
-        await resolveResource(`resources/${database}`),
-      ] as const),
-    ),
-  )
-
- const cacheVersion = `${await getVersion()}-3`
-  const cacheVersionPath = await join(appConfig, cacheVersionFileName)
-  const versionExists = await exists(cacheVersionPath)
-  const installedVersion = versionExists
-    ? new TextDecoder().decode(await readFile(cacheVersionPath))
+  const installed = (await exists(markerPath))
+    ? new TextDecoder().decode(await readFile(markerPath)).trim()
     : ""
-  const refreshCache = installedVersion !== cacheVersion
 
-  for (const database of bundledDatabases) {
-    const destination = await join(appConfig, `bundled-${database}`)
-    const destinationExists = await exists(destination)
+  // Already extracted for this app version: nothing to do
+  if ((await exists(destination)) && installed === expected) return
 
-    if (destinationExists && !refreshCache) {
-      console.info("[database bootstrap] bundled cache already present", {
-        platform,
-        database,
-        destinationExists: true,
-      })
-      continue
-    }
-
-    await copyDatabase(
-      database,
-      resources.get(database)!,
-      destination,
-      refreshCache,
-    )
-  }
-
-  await writeFile(
-    cacheVersionPath,
-    new TextEncoder().encode(cacheVersion),
+  const installer = (window as any).DbInstaller
+  console.info(
+    `[database bootstrap] start ${name} native=${!!installer} prep=${Date.now() - t0}ms`,
   )
 
-  for (const database of writableContentDatabases) {
-    const destination = await join(appConfig, database)
-    const destinationExists = await exists(destination)
-
-    if (destinationExists) {
-      console.info("[database bootstrap] writable database preserved", {
-        platform,
-        database,
-        destinationExists: true,
-      })
-      continue
-    }
-
-    await copyDatabase(
-      database,
-      resources.get(database)!,
-      destination,
-      false,
+  if (!installer) {
+    throw new Error(
+      "The native DbInstaller is missing from this build. Stop the dev run and rebuild the Android app.",
     )
   }
-}
 
-export function initializeBundledDatabases(): Promise<void> {
-  if (!initializationPromise) {
-    initializationPromise = initializeBundledDatabasesOnce().catch((error) => {
-      initializationPromise = null
+  const result: string = installer.copyAsset(`resources/${name}`, destination)
+  console.info(
+    `[database bootstrap] copyAsset ${name} -> ${result} after ${Date.now() - t0}ms`,
+  )
+
+  if (result !== "ok") {
+    throw new Error(`Could not prepare bundled "${name}": ${result}`)
+  }
+
+  await writeFile(markerPath, new TextEncoder().encode(expected))
+  console.info(
+    `[database bootstrap] extracted natively ${name} total=${Date.now() - t0}ms`,
+  )
+}
+function ensureExtracted(name: BundledDatabase): Promise<void> {
+  let promise = extractPromises.get(name)
+  if (!promise) {
+    promise = extractBundledDatabase(name).catch((error) => {
+      extractPromises.delete(name)
       throw error
     })
+    extractPromises.set(name, promise)
+  }
+  return promise
+}
+
+/* ---------- connection strings ---------- */
+
+export async function buildConnectionString(
+  file: string,
+  options = "",
+): Promise<string> {
+  const dir = await getDatabaseDir()
+  const suffix = options ? `?${options}` : ""
+
+  if (dir === (await appConfigDir())) {
+    return `sqlite:${file}${suffix}`
+  }
+  return `sqlite:${await join(dir, file)}${suffix}`
+}
+
+// Connection string for the read-only bundled database (unsubscribed users + dictionary)
+export async function getBundledConnectionString(
+  name: BundledDatabase,
+): Promise<string> {
+  if (!isMobile()) {
+    // Desktop: open the file inside "resources" directly, no copy
+    const path = stripVerbatimPrefix(await resolveResource(`resources/${name}`))
+    return `sqlite:${path}?mode=ro`
   }
 
-  return initializationPromise
+  // Android: resources live inside the APK, extract this one file once
+  await ensureExtracted(name)
+  return buildConnectionString(`bundled-${name}`, "mode=ro")
 }

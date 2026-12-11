@@ -21,9 +21,10 @@
     "@nuxt/ui": "^4.11.1",
     "@sqlite.org/sqlite-wasm": "^3.54.1-build1",
     "@tailwindcss/vite": "^4.3.3",
-    "@tauri-apps/api": "2.11.1",
+    "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-fs": "^2.5.1",
     "@tauri-apps/plugin-http": "2.5.9",
+    "@tauri-apps/plugin-notification": "^2.8.1",
     "@tauri-apps/plugin-opener": "^2.5.5",
     "@tauri-apps/plugin-os": "2.3.2",
     "@tauri-apps/plugin-sql": "^2.4.0",
@@ -59,11 +60,12 @@
   },
   "devDependencies": {
     "@iconify-json/heroicons": "^1.2.3",
-    "@iconify-json/lucide": "^1.2.135",
+    "@iconify-json/logos": "^1.2.21",
+    "@iconify-json/lucide": "^1.2.161",
     "@iconify-json/mdi": "^1.2.3",
     "@iconify-json/ph": "^1.2.2",
-    "@nuxt/icon": "^2.3.1",
-    "@tauri-apps/cli": "^2.11.4",
+    "@nuxt/icon": "^2.6.3",
+    "@tauri-apps/cli": "^2.13.0",
     "@vite-pwa/nuxt": "^1.1.1"
   }
 }

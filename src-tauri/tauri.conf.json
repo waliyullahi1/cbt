@@ -4,6 +4,12 @@
   "version": "0.1.4",
   "identifier": "com.virex.cbt",
 
+  "plugins": {
+    "fs": {
+      "requireLiteralLeadingDot": false
+    }
+  },
+
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:3000",

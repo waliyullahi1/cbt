@@ -17,23 +17,43 @@
     "sql:allow-select",
     "sql:allow-close",
     "sql:default",
-    "fs:allow-read-file",
-    "fs:allow-write-file",
+    "fs:default",
     "fs:allow-exists",
     "fs:allow-mkdir",
     "fs:allow-open",
     "fs:allow-read",
+    "fs:allow-read-file",
     "fs:allow-write",
+    "fs:allow-write-file",
     "fs:allow-rename",
     "fs:allow-remove",
     {
       "identifier": "fs:scope",
       "allow": [
-        "$RESOURCE/**/*",
-        "$APPCONFIG",
-        "$APPCONFIG/**/*",
-        "$APPLOCALDATA",
-        "$APPLOCALDATA/**/*"
+        {
+          "path": "$RESOURCE"
+        },
+        {
+          "path": "$RESOURCE/**"
+        },
+        {
+          "path": "$APPCONFIG"
+        },
+        {
+          "path": "$APPCONFIG/**"
+        },
+        {
+          "path": "$APPLOCALDATA"
+        },
+        {
+          "path": "$APPLOCALDATA/**"
+        },
+        {
+          "path": "$APPDATA"
+        },
+        {
+          "path": "$APPDATA/**"
+        }
       ]
     },
     "core:webview:allow-create-webview-window",
@@ -49,15 +69,21 @@
     "core:window:allow-set-resizable",
     "core:window:allow-set-always-on-top",
     "core:window:allow-is-fullscreen",
-    "fs:default",
     "keyring-store:default",
     {
       "identifier": "http:default",
       "allow": [
-        { "url": "https://api.examtips.abanise.com/*" },
-         { "url": "http://localhost:5000/*" },
-        { "url": "https://www.api.examtips.abanise.com/*" }
+        {
+          "url": "https://api.examtips.abanise.com/*"
+        },
+        {
+          "url": "https://www.api.examtips.abanise.com/*"
+        },
+        {
+          "url": "http://localhost:5000/*"
+        }
       ]
-    }
+    },
+    "notification:default"
   ]
 }
