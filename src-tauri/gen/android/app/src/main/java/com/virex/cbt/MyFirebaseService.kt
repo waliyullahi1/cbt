@@ -4,6 +4,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
@@ -25,6 +26,7 @@ class MyFirebaseService : FirebaseMessagingService() {
         val title = message.notification?.title ?: message.data["title"] ?: return
         val body = message.notification?.body ?: message.data["body"] ?: ""
         val imageUrl = message.notification?.imageUrl?.toString() ?: message.data["image"]
+        val url = message.data["url"]
         val channelId = "examtips-reminders"
 
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -34,9 +36,13 @@ class MyFirebaseService : FirebaseMessagingService() {
             )
         }
 
-        val intent = packageManager.getLaunchIntentForPackage(packageName)
+        // Tap opens the app and passes the page path
+        val intent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            if (!url.isNullOrEmpty()) putExtra("url", url)
+        }
         val pending = PendingIntent.getActivity(
-            this, 0, intent,
+            this, System.currentTimeMillis().toInt(), intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
@@ -48,7 +54,7 @@ class MyFirebaseService : FirebaseMessagingService() {
             .setAutoCancel(true)
             .setContentIntent(pending)
 
-        // Full-color logo shown on the right side of the notification
+        // Large icon on the right side of the notification
         BitmapFactory.decodeResource(resources, R.drawable.icon_notifcation)?.let {
             builder.setLargeIcon(it)
         }

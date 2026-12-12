@@ -25,7 +25,7 @@ const {
 <template>
   <main class="auth-page h-lvh bg-[#f3f4f6]">
     <div
-      class="auth-shell flex min-h-screen w-full overflow-hidden bg-white shadow-sm sm:min-h-[calc(100vh-24px)] lg:min-h-[calc(100vh-40px)]"
+      class="auth-shell flex h-dvh w-dvw overflow-y-auto overflow-x-hidden bg-white shadow-sm sm:min-h-[calc(100vh-24px)] lg:min-h-[calc(100vh-40px)]"
     >
       <!-- ==========================================
            LEFT IMAGE SECTION
@@ -74,15 +74,21 @@ const {
 
       <!-- ==========================================
            RIGHT AUTHENTICATION SECTION
+
+           FIX: no more justify-center. On a phone the register form is
+           taller than the screen, and justify-center pushed the top of
+           the content (the logo) above the scrollable area.
+           Now the section grows with its content (self-start + min-h-dvh)
+           and the content wrapper uses my-auto to stay centered when
+           there is spare room.
       =========================================== -->
 
       <section
-        class="auth-form flex min-h-screen w-full flex-col justify-center bg-white px-5 py-8 sm:px-10 lg:min-h-0 lg:w-[57%] lg:px-12 xl:w-[60%] xl:px-20"
+        class="auth-form flex min-h-dvh w-full flex-col self-start bg-white px-5 py-8 sm:px-10 lg:min-h-0 lg:w-[57%] lg:self-stretch lg:px-12 xl:w-[60%] xl:px-20"
       >
-       
-        <div class="auth-content mx-auto w-full max-w-[400px]">
+        <div class="auth-content mx-auto my-auto w-full max-w-[400px]">
           <!-- Mobile logo -->
-          <div class="auth-mobile-logo sm:mb-8 mb-3 flex justify-center lg:hidden">
+          <div class="mb-3 flex justify-center sm:mb-8 lg:hidden">
             <NavigationLogo />
           </div>
 
@@ -97,15 +103,13 @@ const {
             </div>
 
             <!-- OTP VERIFICATION -->
-
             <div
               v-else-if="otpverify"
               key="otp-verification"
               class="flex min-h-[400px] items-center justify-center"
             >
-            
-
-              <AuthEmailVerifcation @close="otpverify = false"
+              <AuthEmailVerifcation
+                @close="otpverify = false"
                 :email="isregisterpage ? registerData.email : loginData.email"
               />
             </div>
@@ -115,7 +119,7 @@ const {
               <!-- Heading -->
               <div class="mb-7 text-center">
                 <h1
-                  class="sm:text-2xl text-xl font-bold tracking-tight text-slate-950 sm:text-[26px]"
+                  class="text-xl font-bold tracking-tight text-slate-950 sm:text-2xl sm:text-[26px]"
                 >
                   Welcome back to ExamTips
                 </h1>
@@ -165,7 +169,7 @@ const {
                 <div class="flex justify-end">
                   <button
                     type="button"
-                  
+                    @click="showforgetPage"
                     class="text-xs font-semibold text-blue-600 transition hover:text-blue-700"
                   >
                     Forgot password?
@@ -176,7 +180,7 @@ const {
                 <button
                   type="submit"
                   :disabled="loginloading"
-                  class="flex h-11 w-full items-center justify-center rounded-lg bg-[#2563eb] px-5 text-xs font-semibold text-white transition duration-200 hover:bg-[#1d4ed8] hover:-translate-y-0.5 focus:outline-none focus:ring-4 focus:ring-blue-500/20 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
+                  class="flex h-11 w-full items-center justify-center rounded-lg bg-[#2563eb] px-5 text-xs font-semibold text-white transition duration-200 hover:-translate-y-0.5 hover:bg-[#1d4ed8] focus:outline-none focus:ring-4 focus:ring-blue-500/20 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
                 >
                   <span
                     v-if="loginloading"
@@ -233,7 +237,7 @@ const {
               <!-- Heading -->
               <div class="mb-7 text-center">
                 <h1
-                  class="sm:text-2xl text-xl font-bold tracking-tight text-slate-950 sm:text-[26px]"
+                  class="text-xl font-bold tracking-tight text-slate-950 sm:text-2xl sm:text-[26px]"
                 >
                   Create your account
                 </h1>

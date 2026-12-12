@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
@@ -22,13 +23,27 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.firebase.messaging.FirebaseMessaging
+import org.json.JSONObject
 
 class MainActivity : TauriActivity() {
   @Volatile private var appReady = false
 
+  // Notification tap / web link support
+  private var webView: WebView? = null
+  private var pendingUrl: String? = null
+
   inner class SplashBridge {
     @JavascriptInterface
     fun ready() { appReady = true }
+  }
+
+  inner class NavBridge {
+    @JavascriptInterface
+    fun getPendingUrl(): String? {
+      val u = pendingUrl
+      pendingUrl = null
+      return u
+    }
   }
 
   // Result of the system "Allow notifications?" dialog
@@ -55,6 +70,9 @@ class MainActivity : TauriActivity() {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
 
+    // Page to open if the app was launched by a notification tap or a web link
+    pendingUrl = extractPath(intent)
+
     // Push the whole app below the status bar and above the navigation
     // bar / gesture bar, the camera cut-out and the keyboard
     val content = findViewById<View>(android.R.id.content)
@@ -73,6 +91,29 @@ class MainActivity : TauriActivity() {
     createNotificationChannel()
     askNotificationPermissionOnce()
     setupPushToken()
+  }
+
+  // App already running: a notification tap or web link arrives here
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    val url = extractPath(intent) ?: return
+    val safe = JSONObject.quote(url)
+    webView?.post {
+      webView?.evaluateJavascript(
+        "window.dispatchEvent(new CustomEvent('push-nav', { detail: $safe }))", null
+      )
+    }
+  }
+
+  // Path from a notification tap (extra "url") or from a tapped web link
+  private fun extractPath(i: Intent?): String? {
+    if (i == null) return null
+    i.getStringExtra("url")?.let { return it }
+    val data = i.data ?: return null
+    val path = data.encodedPath ?: return null
+    if (!path.startsWith("/") || path.startsWith("//")) return null
+    return path + (data.encodedQuery?.let { "?$it" } ?: "")
   }
 
   private fun createNotificationChannel() {
@@ -121,6 +162,7 @@ class MainActivity : TauriActivity() {
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
+    this.webView = webView
 
     // Ignore the phone's font size setting inside the web content
     webView.settings.textZoom = 100
@@ -137,5 +179,8 @@ class MainActivity : TauriActivity() {
 
     // Push token for the web side
     webView.addJavascriptInterface(PushBridge(this), "PushBridge")
+
+    // Navigation from notification taps and web links (read by plugins/push-nav.client.ts)
+    webView.addJavascriptInterface(NavBridge(), "AndroidBridge")
   }
 }

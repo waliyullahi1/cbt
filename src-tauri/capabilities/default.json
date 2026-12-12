@@ -1,4 +1,3 @@
-
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
@@ -15,11 +14,11 @@
     "notification:default",
     "os:default",
 
+    "sql:default",
     "sql:allow-load",
     "sql:allow-execute",
     "sql:allow-select",
     "sql:allow-close",
-    "sql:default",
 
     "fs:default",
     "fs:allow-exists",
@@ -54,12 +53,11 @@
     "core:window:allow-center",
     "core:window:allow-maximize",
     "core:window:allow-set-maximizable",
-    "core:window:allow-fullscreen",
     "core:window:allow-set-fullscreen",
+    "core:window:allow-is-fullscreen",
     "core:window:allow-set-decorations",
     "core:window:allow-set-resizable",
     "core:window:allow-set-always-on-top",
-    "core:window:allow-is-fullscreen",
 
     "keyring-store:default",
 
