@@ -168,7 +168,7 @@ async function openNotification(item: NotificationItem) {
           class="overflow-hidden rounded-2xl bg-white"
           @click="openNotification(item)"
         >
-        {{ item.image }} xzfnzjsdnfajkn
+        
           <!-- Banner image (optional) -->
           <img
             v-if="item.image && !brokenImages[item.id]"
