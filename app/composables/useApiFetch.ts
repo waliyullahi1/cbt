@@ -30,7 +30,8 @@ export async function useApiFetch<T = any>(
 
   try {
     const client = await getClient()
-
+    console.log(config.public.apiUrl,'ddffdfdffffffffffffffffffff');
+    
     const data = await client<T>(url, {
       baseURL: config.public.apiUrl,
       timeout: 30000,

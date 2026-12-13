@@ -9,6 +9,9 @@ const emit = defineEmits<{ (e: 'gohome'): void }>()
 const { items, loading, loadError, load, markRead } = useNotifications()
 const brokenImages = reactive<Record<string, boolean>>({})   // hide an image that fails to load
 
+
+
+
 // The dashboard already refreshes when the app comes back from the background
 onMounted(load)
 
@@ -165,7 +168,7 @@ async function openNotification(item: NotificationItem) {
           class="overflow-hidden rounded-2xl bg-white"
           @click="openNotification(item)"
         >
-        {{ item }} xzfnzjsdnfajkn
+        {{ item.image }} xzfnzjsdnfajkn
           <!-- Banner image (optional) -->
           <img
             v-if="item.image && !brokenImages[item.id]"

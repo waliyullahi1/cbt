@@ -1,61 +1,19 @@
 <script setup lang="ts">
-type NotificationType = 'news' | 'property'
+import type { NotificationItem } from '~/composables/useNotifications'
 
-interface NotificationItem {
-  id: string
-  title: string
-  body: string
-  path: string
-  type: NotificationType
-  createdAt: string
-  read: boolean
-  image?: string
-}
+type NotificationType = NotificationItem['type']
 
 const emit = defineEmits<{ (e: 'gohome'): void }>()
 
-// Relative to config.public.apiUrl (assumed to end in /api)
-const API = '/api/device'
-const auth = useExamTipsAuth()
-
-// ADJUST: return your logged-in user's token the same way your other API calls do
-const authHeaders = (): Record<string, string> => {
-  const token = (auth as any).token?.value ?? (auth as any).token
-  return token ? { Authorization: `Bearer ${token}` } : {}
-}
-
-/* ---------------- Data ---------------- */
-const items = ref<NotificationItem[]>([])
+/* ---------------- Data (shared with the dashboard badge) ---------------- */
+const { items, loading, loadError, load, markRead } = useNotifications()
 const brokenImages = reactive<Record<string, boolean>>({})   // hide an image that fails to load
-const loading = ref(true)
-const loadError = ref('')
 
-async function load() {
-  // Backend already returns newest first
-  const res = await useApiFetch<NotificationItem[]>(`${API}/notifications`, {
-    headers: authHeaders()
-  })
 
-  if (res.success) {
-    items.value = res.data ?? []
-    loadError.value = ''
-  } else {
-    loadError.value = res.message || 'Could not load notifications.'
-  }
 
-  loading.value = false
-}
 
-// Refresh when the app comes back from the background, so new pushes appear at the top
-function onVisible() {
-  if (document.visibilityState === 'visible') load()
-}
-
-onMounted(() => {
-  load()
-  document.addEventListener('visibilitychange', onVisible)
-})
-onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible))
+// The dashboard already refreshes when the app comes back from the background
+onMounted(load)
 
 /* ---------------- Categories ---------------- */
 const activeCategory = ref<NotificationType | null>(null)
@@ -94,7 +52,7 @@ function formatDate(iso: string) {
 }
 
 /* ---------------- Open a notification ---------------- */
-const isExternal = (url: string) => /^https?:\/\//i.test(url)
+const isExternal = (url?: string) => /^https?:\/\//i.test(url || '')
 
 // In-app path -> router. Full link -> the phone's browser.
 async function openLink(url: string) {
@@ -112,22 +70,10 @@ async function openLink(url: string) {
 }
 
 async function openNotification(item: NotificationItem) {
-  if (!item.read) {
-    item.read = true // update the dot immediately
-
-    // Not awaited, so the link opens without waiting for the request
-    useApiFetch(`${API}/notifications/${item.id}/read`, {
-      method: 'POST',
-      headers: authHeaders()
-    }).then(res => {
-      if (!res.success) item.read = false
-    })
-  }
-
+  markRead(item)   // not awaited, so the link opens straight away
   if (item.path) await openLink(item.path)
 }
 </script>
-
 <template>
   <div
     class="flex h-dvh w-full min-w-0 flex-col overflow-hidden bg-gradient-to-b from-[#ece8fb] via-[#f4f2fc] to-[#f7f7fb] text-[#1c1b3a]"
@@ -222,6 +168,7 @@ async function openNotification(item: NotificationItem) {
           class="overflow-hidden rounded-2xl bg-white"
           @click="openNotification(item)"
         >
+        {{ item.image }} xzfnzjsdnfajkn
           <!-- Banner image (optional) -->
           <img
             v-if="item.image && !brokenImages[item.id]"

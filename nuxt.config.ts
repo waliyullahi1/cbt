@@ -88,7 +88,7 @@ export default defineNuxtConfig({
 
     workbox: {
       globPatterns: [
-        "**/*.{js,css,html,ico,png,svg,jpg,jpeg,webp,avif,woff,woff2,ttf,webmanifest,db}",
+        "**/*.{js,css,ico,png,svg,jpg,jpeg,webp,avif,woff,woff2,ttf,webmanifest,db}",
       ],
 
       maximumFileSizeToCacheInBytes: 50 * 1024 * 1024,
@@ -97,10 +97,22 @@ export default defineNuxtConfig({
       skipWaiting: true,
       clientsClaim: true,
 
-      navigateFallback: "/",
-      navigateFallbackDenylist: [/^\/api\//],
+      // Don't always serve the saved page
+      navigateFallback: null,
 
       runtimeCaching: [
+        // Pages: try the internet first, use the saved copy only if that fails
+        {
+          urlPattern: ({ request }) => request.mode === "navigate",
+          handler: "NetworkFirst",
+          options: {
+            cacheName: "examtips-pages",
+            networkTimeoutSeconds: 5,
+            // One saved copy serves every route offline
+            plugins: [{ cacheKeyWillBeUsed: async () => "/" }],
+          },
+        },
+
         // Images: show the saved copy, then fetch the latest one for next time
         {
           urlPattern: ({ request }) => request.destination === "image",

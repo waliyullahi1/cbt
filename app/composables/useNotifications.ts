@@ -33,7 +33,7 @@ export function useNotifications() {
     })
 
     if (res.success) {
-      console.log('Loaded notifications:', res.data)
+      
       items.value = res.data ?? []
       loadError.value = ''
     } else {
