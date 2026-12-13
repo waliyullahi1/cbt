@@ -2,7 +2,9 @@ import tailwindcss from "@tailwindcss/vite";
 
 const host = process.env.TAURI_DEV_HOST;
 const isTauriBuild = Boolean(process.env.TAURI_ENV_PLATFORM);
-console.log("API ww URL from env:", process.env.NUXT_PUBLIC_API_URL);
+const apiUrl = process.env.NUXT_PUBLIC_API_URL || "http://localhost:5000";
+
+console.log("API URL:", apiUrl);
 
 export default defineNuxtConfig({
   compatibilityDate: "2025-07-15",
@@ -36,6 +38,14 @@ export default defineNuxtConfig({
   pwa: {
     registerType: "autoUpdate",
 
+    // The Tauri app ships its own files, so remove any old service worker there
+    selfDestroying: isTauriBuild,
+
+    // Look for a new version every hour while the app is open
+    client: {
+      periodicSyncForUpdates: 3600,
+    },
+
     devOptions: {
       enabled: false,
     },
@@ -44,13 +54,12 @@ export default defineNuxtConfig({
       id: "/",
       name: "ExamTips",
       short_name: "ExamTips",
-      description:
-        "Prepare for JAMB, WAEC and NECO examinations.",
+      description: "Prepare for JAMB, WAEC and NECO examinations.",
 
       start_url: "/",
       scope: "/",
       display: "standalone",
-      orientation: "porrait",
+      orientation: "portrait",
 
       background_color: "#ffffff",
       theme_color: "#1F319D",
@@ -85,72 +94,54 @@ export default defineNuxtConfig({
       maximumFileSizeToCacheInBytes: 50 * 1024 * 1024,
 
       cleanupOutdatedCaches: true,
-
       skipWaiting: true,
-
       clientsClaim: true,
 
       navigateFallback: "/",
-
-      navigateFallbackDenylist: [
-        /^\/api\//,
-      ],
+      navigateFallbackDenylist: [/^\/api\//],
 
       runtimeCaching: [
-        // Local and remote images.
+        // Images: show the saved copy, then fetch the latest one for next time
         {
-          urlPattern: ({ request }) =>
-            request.destination === "image",
-
-          handler: "CacheFirst",
-
+          urlPattern: ({ request }) => request.destination === "image",
+          handler: "StaleWhileRevalidate",
           options: {
-            cacheName: "examtips-images",
-
+            cacheName: "examtips-images-v2",
             expiration: {
               maxEntries: 300,
-              maxAgeSeconds: 60 * 60 * 24 * 365,
+              maxAgeSeconds: 60 * 60 * 24 * 30,
             },
-
             cacheableResponse: {
               statuses: [0, 200],
             },
           },
         },
 
-        // Fonts.
+        // Fonts
         {
-          urlPattern: ({ request }) =>
-            request.destination === "font",
-
+          urlPattern: ({ request }) => request.destination === "font",
           handler: "CacheFirst",
-
           options: {
             cacheName: "examtips-fonts",
-
             expiration: {
               maxEntries: 50,
               maxAgeSeconds: 60 * 60 * 24 * 365,
             },
-
             cacheableResponse: {
               statuses: [0, 200],
             },
           },
         },
 
-        // Bundled SQLite databases.
+        // Bundled SQLite databases (rename the file when its content changes)
         {
           urlPattern: ({ url }) =>
             url.origin === self.location.origin &&
             url.pathname.startsWith("/db/") &&
             url.pathname.endsWith(".db"),
-
           handler: "CacheFirst",
-
           options: {
             cacheName: "examtips-databases",
-
             cacheableResponse: {
               statuses: [200],
             },
@@ -165,8 +156,7 @@ export default defineNuxtConfig({
   // --------------------------------------------------
 
   app: {
-    // Tauri uses relative paths.
-    // Hosted website uses root paths.
+    // Tauri uses relative paths, the hosted website uses root paths
     baseURL: isTauriBuild ? "./" : "/",
 
     pageTransition: {
@@ -183,18 +173,13 @@ export default defineNuxtConfig({
       },
 
       meta: [
-        {
-          charset: "utf-8",
-        },
+        { charset: "utf-8" },
         {
           name: "viewport",
           content:
             "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover",
         },
-        {
-          name: "theme-color",
-          content: "#1F319D",
-        },
+        { name: "theme-color", content: "#1F319D" },
         {
           name: "description",
           content:
@@ -203,19 +188,9 @@ export default defineNuxtConfig({
       ],
 
       link: [
-        {
-          rel: "icon",
-          type: "image/png",
-          href: "/image/pwa-192x192.png",
-        },
-        {
-          rel: "apple-touch-icon",
-          href: "/image/pwa-512x512.png",
-        },
-        {
-          rel: "manifest",
-          href: "/manifest.webmanifest",
-        },
+        { rel: "icon", type: "image/png", href: "/image/pwa-192x192.png" },
+        { rel: "apple-touch-icon", href: "/image/pwa-512x512.png" },
+        { rel: "manifest", href: "/manifest.webmanifest" },
       ],
     },
   },
@@ -234,16 +209,11 @@ export default defineNuxtConfig({
   // --------------------------------------------------
 
   vite: {
-    plugins: [
-      tailwindcss(),
-    ],
+    plugins: [tailwindcss()],
 
     clearScreen: false,
 
-    envPrefix: [
-      "VITE_",
-      "TAURI_",
-    ],
+    envPrefix: ["VITE_", "TAURI_"],
 
     server: {
       host: "0.0.0.0",
@@ -289,19 +259,15 @@ export default defineNuxtConfig({
   // ICON CONFIGURATION
   // --------------------------------------------------
 
-// ICON CONFIGURATION
+  icon: {
+    provider: "none",
 
-icon: {
-  provider: "none",
-
-  clientBundle: {
-    scan: true,
-    includeCustomCollections: true,
-    icons: [
-      "logos:google-icon",
-    ],
+    clientBundle: {
+      scan: true,
+      includeCustomCollections: true,
+      icons: ["logos:google-icon"],
+    },
   },
-},
 
   // --------------------------------------------------
   // SEO CONFIGURATION
@@ -309,7 +275,7 @@ icon: {
 
   site: {
     url: "https://www.examtips.abanise.com",
-    name: "Eamips",
+    name: "ExamTips",
   },
 
   // --------------------------------------------------
@@ -322,11 +288,9 @@ icon: {
 
     public: {
       projectName: "ExamTips",
-      apiUrl: "https://www.api.examtips.abanise.com",
+      apiUrl,
     },
   },
 
-  ignore: [
-    "**/src-tauri/**",
-  ],
+  ignore: ["**/src-tauri/**"],
 });

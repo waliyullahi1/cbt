@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -31,6 +32,7 @@ class MainActivity : TauriActivity() {
   // Notification tap / web link support
   private var webView: WebView? = null
   private var pendingUrl: String? = null
+  private var pendingNid: String? = null   // id of the tapped notification, reported to the backend
 
   inner class SplashBridge {
     @JavascriptInterface
@@ -43,6 +45,20 @@ class MainActivity : TauriActivity() {
       val u = pendingUrl
       pendingUrl = null
       return u
+    }
+
+    // Notification id from a tap that launched the app (read once)
+    @JavascriptInterface
+    fun getPendingNid(): String? {
+      val n = pendingNid
+      pendingNid = null
+      return n
+    }
+
+    // Opens an external https link in the phone's browser
+    @JavascriptInterface
+    fun openExternal(url: String) {
+      if (url.startsWith("https://")) runOnUiThread { openExternalUrl(url) }
     }
   }
 
@@ -70,8 +86,13 @@ class MainActivity : TauriActivity() {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
 
-    // Page to open if the app was launched by a notification tap or a web link
-    pendingUrl = extractPath(intent)
+    // Page to open if the app was launched by a notification tap or a web link.
+    // Only on a fresh start, so a screen rotation does not repeat it
+    // (an external link would open the browser a second time).
+    if (savedInstanceState == null) {
+      pendingUrl = extractPath(intent)
+      pendingNid = intent?.getStringExtra("nid")
+    }
 
     // Push the whole app below the status bar and above the navigation
     // bar / gesture bar, the camera cut-out and the keyboard
@@ -97,6 +118,17 @@ class MainActivity : TauriActivity() {
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
+
+    // Tell the web side which notification was tapped (must come before the early return below)
+    intent.getStringExtra("nid")?.takeIf { it.isNotEmpty() }?.let { nid ->
+      val safeNid = JSONObject.quote(nid)
+      webView?.post {
+        webView?.evaluateJavascript(
+          "window.dispatchEvent(new CustomEvent('push-click', { detail: $safeNid }))", null
+        )
+      }
+    }
+
     val url = extractPath(intent) ?: return
     val safe = JSONObject.quote(url)
     webView?.post {
@@ -106,14 +138,32 @@ class MainActivity : TauriActivity() {
     }
   }
 
-  // Path from a notification tap (extra "url") or from a tapped web link
+  // Path from a notification tap (extra "url") or from a tapped web link.
+  // An external https link is opened in the browser and returns null (nothing to route in the app).
   private fun extractPath(i: Intent?): String? {
     if (i == null) return null
-    i.getStringExtra("url")?.let { return it }
+    i.getStringExtra("url")?.let {
+      if (it.startsWith("https://")) {
+        openExternalUrl(it)
+        return null
+      }
+      return it
+    }
     val data = i.data ?: return null
     val path = data.encodedPath ?: return null
     if (!path.startsWith("/") || path.startsWith("//")) return null
     return path + (data.encodedQuery?.let { "?$it" } ?: "")
+  }
+
+  // Opens a link in the default browser
+  private fun openExternalUrl(url: String) {
+    try {
+      startActivity(
+        Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      )
+    } catch (e: Exception) {
+      Log.w("FCM", "cannot open link", e)
+    }
   }
 
   private fun createNotificationChannel() {

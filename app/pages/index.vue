@@ -72,19 +72,20 @@
                   </span>
                 </div>
 
-                <button
-                  type="button"
-                  class="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full active:bg-white/10"
-                  aria-label="Notifications"
+               <button
+                type="button"
+                class="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full active:bg-white/10"
+                aria-label="Notifications"
+                @click="openBook({ component: 'NOTIFICATIONS' })"
+              >
+                <Icon name="lucide:bell" class="h-5 w-5 text-black" />
+                <span
+                  v-if="unreadTotal > 0"
+                  class="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold leading-none text-white"
                 >
-                  <Icon name="lucide:bell" class="h-5 text-black w-5" />
-                  <span
-                    v-if="notificationCount > 0"
-                    class="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold leading-none text-white"
-                  >
-                    {{ notificationCount }}
-                  </span>
-                </button>
+                  {{ unreadTotal > 99 ? '99+' : unreadTotal }}
+                </span>
+              </button>
 
                
               </div>
@@ -384,6 +385,10 @@
             <QuestionSearch @gohome="closeBook" />
           </div>
 
+          <div v-else-if="appState.currentPage === 'NOTIFICATIONS'" class="min-h-full w-full">
+            <Notifications @gohome="closeBook" />
+          </div>
+
           <!-- CLASSROOM -->
           <div
             v-else-if="appState.currentPage === 'CLASS'"
@@ -487,7 +492,12 @@ const currentUser = computed(() => {
 const menuOpen = ref(false)
 
 // Replace with your real unread count when notifications are ready.
-const notificationCount = ref(2)
+const { unreadTotal, load: loadNotifications } = useNotifications()
+
+const refreshNotifications = () => {
+  if (document.visibilityState === 'visible') loadNotifications()
+}
+
 
 const greeting = ref("Hello")
 
@@ -814,9 +824,12 @@ const openFromMenu = (component: string) => {
 onMounted(() => {
   updateGreeting()
   startAutoplay()
+  loadNotifications()
+  document.addEventListener('visibilitychange', refreshNotifications)
 })
 
 onBeforeUnmount(() => {
   stopAutoplay()
+   document.removeEventListener('visibilitychange', refreshNotifications)
 })
 </script>

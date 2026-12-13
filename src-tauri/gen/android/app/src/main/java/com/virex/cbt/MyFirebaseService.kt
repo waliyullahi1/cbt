@@ -26,7 +26,8 @@ class MyFirebaseService : FirebaseMessagingService() {
         val title = message.notification?.title ?: message.data["title"] ?: return
         val body = message.notification?.body ?: message.data["body"] ?: ""
         val imageUrl = message.notification?.imageUrl?.toString() ?: message.data["image"]
-        val url = message.data["url"]
+        val url = message.data["url"]   // in-app path or external https link
+        val nid = message.data["nid"]   // saved notification id, reported when tapped
         val channelId = "examtips-reminders"
 
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -36,11 +37,13 @@ class MyFirebaseService : FirebaseMessagingService() {
             )
         }
 
-        // Tap opens the app and passes the page path
+        // Tap opens the app and passes the page path and the notification id
         val intent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             if (!url.isNullOrEmpty()) putExtra("url", url)
-        }
+            if (!nid.isNullOrEmpty()) putExtra("nid", nid)
+        } ?: return
+
         val pending = PendingIntent.getActivity(
             this, System.currentTimeMillis().toInt(), intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT

@@ -1,28 +1,28 @@
 <template>
-<div
-  class="absolute inset-0 flex min-h-0 w-full flex-col overflow-hidden bg-[#f4f5f9] font-['Roboto','Arial',sans-serif] text-[#1b1b1f]"
->
+  <div
+    class="absolute inset-0 flex min-h-0 w-full flex-col overflow-hidden bg-gradient-to-b from-[#ece8fb] via-[#f4f2fc] to-[#f7f7fb] text-[#0A2A66]"
+  >
     <!-- MOBILE HEADER -->
     <header
-      class="sticky top-0 z-20 block shrink-0 border-b border-gray-200 bg-white text-gray-900 sm:hidden"
+      class="sticky top-0 z-20 block shrink-0 bg-white/80 backdrop-blur-[8px] sm:hidden"
     >
-      <div class="flex h-14 items-center gap-2 px-3">
+      <div class="flex h-12 items-center gap-1 px-2">
         <button
           type="button"
-          class="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-primary/10 p-1 active:bg-primary/20"
+          class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 p-0.5 shadow-[0_2px_8px_rgba(20,49,109,0.09)] active:bg-primary/20"
           aria-label="Open menu"
           @click="menuOpen = true"
         >
           <img src="/images/logos.svg" alt="" />
         </button>
 
-        <span class="min-w-0 flex-1 truncate text-base font-medium">
+        <span class="min-w-0 flex-1 truncate pl-1.5 text-[15px] font-bold tracking-tight">
           Exam Preparation
         </span>
 
         <button
           type="button"
-          class="flex h-9 w-9 items-center justify-center rounded-sm text-gray-700 active:bg-gray-100"
+          class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#0A2A66] active:bg-slate-100"
           aria-label="Go home"
           @click="goHome"
         >
@@ -36,28 +36,26 @@
       <div class="mx-auto w-full max-w-5xl pb-4">
         <!-- HERO + STATS -->
         <section
-          class="relative mx-2 mt-2 overflow-hidden rounded-sm bg-primary text-white sm:mx-4 sm:mt-4"
+          class="relative mx-2 mt-2 overflow-hidden rounded-2xl bg-primary text-white shadow-[0_2px_8px_rgba(10,42,102,0.06)] sm:mx-4 sm:mt-4"
         >
-          <div class="relative z-10 flex items-start justify-between gap-3 p-3 sm:p-5">
+          <div class="relative z-10 flex items-start justify-between gap-3 px-3.5 py-3.5 sm:p-5">
             <div class="min-w-0">
               <div class="mb-1 flex items-center gap-1.5 text-indigo-200">
                 <Icon name="lucide:graduation-cap" class="h-3.5 w-3.5" />
-                <span class="text-[11px] font-medium uppercase tracking-wider">
-                  Exam Preparation
-                </span>
+                <span class="text-[10px] font-semibold">Exam Preparation</span>
               </div>
 
-              <h1 class="text-lg font-medium leading-tight sm:text-2xl">
+              <h1 class="text-[15px] font-extrabold leading-tight sm:text-2xl">
                 Build your practice exam
               </h1>
 
-              <p class="mt-0.5 text-xs leading-4 text-indigo-100/90 sm:text-sm">
+              <p class="mt-1 text-[11px] leading-snug text-indigo-100/90 sm:text-sm">
                 Pick your subjects, tune the settings, then start.
               </p>
 
               <button
                 type="button"
-                class="mt-3 inline-flex items-center gap-1.5 rounded-sm bg-white px-3 py-1.5 text-xs font-medium text-[#1e1b4b] transition active:brightness-90 sm:text-sm"
+                class="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-[11px] font-bold text-[#1e1b4b] transition active:brightness-90 sm:text-sm"
                 @click="openSubjectModal"
               >
                 <Icon name="lucide:plus" class="h-3.5 w-3.5" />
@@ -67,7 +65,7 @@
 
             <button
               type="button"
-              class="hidden h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-white/10 transition hover:bg-white/20 sm:flex"
+              class="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 transition hover:bg-white/20 sm:flex"
               aria-label="Go home"
               @click="goHome"
             >
@@ -77,19 +75,19 @@
 
           <!-- stats strip -->
           <div class="relative z-10 grid grid-cols-2 border-t border-white/15 bg-black/10">
-            <div class="flex items-center gap-2 px-3 py-2 sm:px-5">
+            <div class="flex items-center gap-2 px-3.5 py-2 sm:px-5">
               <Icon name="lucide:layers-3" class="h-4 w-4 text-indigo-200" />
-              <p class="text-sm">
-                <span class="text-base font-medium">{{ selectedSubjects.length }}</span>
-                <span class="ml-1 text-xs text-indigo-100">Subjects</span>
+              <p>
+                <span class="text-[15px] font-extrabold">{{ selectedSubjects.length }}</span>
+                <span class="ml-1 text-[10px] text-indigo-100">Subjects</span>
               </p>
             </div>
 
-            <div class="flex items-center gap-2 border-l border-white/15 px-3 py-2 sm:px-5">
+            <div class="flex items-center gap-2 border-l border-white/15 px-3.5 py-2 sm:px-5">
               <Icon name="lucide:file-text" class="h-4 w-4 text-emerald-200" />
-              <p class="text-sm">
-                <span class="text-base font-medium">{{ totalQuestions }}</span>
-                <span class="ml-1 text-xs text-indigo-100">Questions</span>
+              <p>
+                <span class="text-[15px] font-extrabold">{{ totalQuestions }}</span>
+                <span class="ml-1 text-[10px] text-indigo-100">Questions</span>
               </p>
             </div>
           </div>
@@ -105,13 +103,13 @@
         <!-- SECTION TITLE -->
         <section class="mt-4 flex items-end justify-between px-2 sm:px-4">
           <div class="min-w-0">
-            <h2 class="text-base font-medium text-gray-900">Your Subjects</h2>
-            <p class="text-xs text-gray-500">Customize each subject before starting.</p>
+            <h2 class="text-[13px] font-extrabold">Your Subjects</h2>
+            <p class="text-[10px] text-[#5B6E8F]">Customize each subject before starting.</p>
           </div>
 
           <button
             type="button"
-            class="flex items-center gap-1 rounded-sm px-2 py-1 text-sm font-medium text-indigo-600 active:bg-indigo-50"
+            class="flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold text-[#0B63F6] active:bg-white/70"
             @click="openSubjectModal"
           >
             <Icon name="lucide:plus" class="h-3.5 w-3.5" />
@@ -122,20 +120,20 @@
         <!-- EMPTY STATE -->
         <section
           v-if="filteredSubjects.length === 0"
-          class="mx-2 mt-2 rounded-sm border border-dashed border-gray-300 bg-white px-3 py-8 text-center sm:mx-4"
+          class="mx-2 mt-2 rounded-2xl bg-white px-3 py-8 text-center shadow-[0_2px_8px_rgba(10,42,102,0.06)] sm:mx-4"
         >
           <div
-            class="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-sm bg-indigo-50 text-indigo-500"
+            class="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-[#DCE9FF] text-[#1A66F5]"
           >
             <Icon name="lucide:book-open" class="h-5 w-5" />
           </div>
 
-          <h3 class="text-sm font-medium text-gray-900">No subjects yet</h3>
-          <p class="mt-1 text-xs text-gray-500">Select a subject to get started.</p>
+          <h3 class="text-[13px] font-extrabold">No subjects yet</h3>
+          <p class="mt-1 text-[10px] text-[#5B6E8F]">Select a subject to get started.</p>
 
           <button
             type="button"
-            class="mt-3 rounded-sm bg-indigo-600 px-3 py-2 text-xs font-medium text-white active:brightness-90"
+            class="mt-3 rounded-full bg-[#1A66F5] px-4 py-2 text-[11px] font-bold text-white active:brightness-90"
             @click="openSubjectModal"
           >
             Select Subject
@@ -145,17 +143,17 @@
         <!-- SUBJECT CARDS -->
         <section
           v-else
-          class="mt-2 grid grid-cols-1 gap-2 px-2 sm:grid-cols-2 sm:gap-3 sm:px-4 xl:grid-cols-3"
+          class="mt-2 grid grid-cols-1 gap-3 px-2 sm:grid-cols-2 sm:px-4 xl:grid-cols-3"
         >
           <article
             v-for="subject in filteredSubjects"
             :key="subject.id"
-            class="overflow-hidden rounded-sm border border-gray-200 bg-white"
+            class="overflow-hidden rounded-2xl bg-white shadow-[0_2px_8px_rgba(10,42,102,0.06)]"
           >
             <!-- card header -->
-            <div class="flex items-center gap-2.5 p-2.5">
+            <div class="flex items-center gap-2.5 px-3 py-3">
               <div
-                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm"
+                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
                 :class="getSubjectColor(subject.id).bg"
               >
                 <Icon
@@ -166,10 +164,10 @@
               </div>
 
               <div class="min-w-0 flex-1">
-                <h3 class="truncate text-sm font-medium text-gray-900">
+                <h3 class="truncate text-[13px] font-bold leading-tight">
                   {{ subject.name }}
                 </h3>
-                <p class="text-[11px] text-gray-500">
+                <p class="mt-0.5 text-[10px] text-[#5B6E8F]">
                   {{ subject.questions }} questions ·
                   {{ subject.year === "all" ? "All years" : subject.year }}
                 </p>
@@ -177,7 +175,7 @@
 
               <button
                 type="button"
-                class="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-gray-400 transition hover:bg-red-50 hover:text-red-500"
+                class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[#8c8b96] transition hover:bg-red-50 hover:text-red-500"
                 title="Remove subject"
                 @click="removeSubject(subject)"
               >
@@ -186,12 +184,12 @@
             </div>
 
             <!-- card settings -->
-            <div class="border-t border-gray-100 bg-[#fafbff] p-2.5">
+            <div class="border-t border-gray-100 bg-[#f7f7fb] px-3 py-3">
               <div class="grid grid-cols-2 gap-2">
                 <!-- year -->
                 <div class="min-w-0">
                   <label
-                    class="mb-1 flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-gray-400"
+                    class="mb-1 flex items-center gap-1 text-[10px] font-semibold text-[#8A99B3]"
                   >
                     <Icon name="lucide:calendar-days" class="h-3 w-3" />
                     Year
@@ -200,7 +198,7 @@
                   <div class="relative">
                     <select
                       v-model="subject.year"
-                      class="w-full appearance-none rounded-sm border border-gray-200 bg-white px-2 py-1.5 pr-6 text-sm text-gray-700 outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-500/20"
+                      class="w-full appearance-none rounded-xl border border-slate-200/70 bg-white px-2.5 py-1.5 pr-6 text-[12px] text-[#0A2A66] outline-none focus:border-[#1A66F5]"
                     >
                       <option value="all">All Years</option>
                       <option
@@ -214,7 +212,7 @@
 
                     <Icon
                       name="lucide:chevron-down"
-                      class="pointer-events-none absolute right-1.5 top-1/2 h-3 w-3 -translate-y-1/2 text-gray-400"
+                      class="pointer-events-none absolute right-2 top-1/2 h-3 w-3 -translate-y-1/2 text-[#8c8b96]"
                     />
                   </div>
                 </div>
@@ -222,7 +220,7 @@
                 <!-- question count -->
                 <div class="min-w-0">
                   <label
-                    class="mb-1 flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-gray-400"
+                    class="mb-1 flex items-center gap-1 text-[10px] font-semibold text-[#8A99B3]"
                   >
                     <Icon name="lucide:list-ordered" class="h-3 w-3" />
                     Questions
@@ -231,7 +229,7 @@
                   <div class="relative">
                     <select
                       v-model="subject.questions"
-                      class="w-full appearance-none rounded-sm border border-gray-200 bg-white px-2 py-1.5 pr-6 text-sm text-gray-700 outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-500/20"
+                      class="w-full appearance-none rounded-xl border border-slate-200/70 bg-white px-2.5 py-1.5 pr-6 text-[12px] text-[#0A2A66] outline-none focus:border-[#1A66F5]"
                     >
                       <option
                         v-for="number in subject.questionOptions"
@@ -244,7 +242,7 @@
 
                     <Icon
                       name="lucide:chevron-down"
-                      class="pointer-events-none absolute right-1.5 top-1/2 h-3 w-3 -translate-y-1/2 text-gray-400"
+                      class="pointer-events-none absolute right-2 top-1/2 h-3 w-3 -translate-y-1/2 text-[#8c8b96]"
                     />
                   </div>
                 </div>
@@ -253,17 +251,15 @@
               <!-- topics -->
               <button
                 type="button"
-                class="mt-2 flex w-full items-center justify-between gap-2 rounded-sm border border-gray-200 bg-white px-2 py-2 text-left transition active:bg-gray-50"
+                class="mt-2 flex w-full items-center justify-between gap-2 rounded-xl border border-slate-200/70 bg-white px-2.5 py-2 text-left transition active:bg-slate-50"
                 @click="openTopicModal(subject)"
               >
                 <div class="flex min-w-0 items-center gap-2">
-                  <Icon name="lucide:folder-open" class="h-4 w-4 shrink-0 text-indigo-500" />
+                  <Icon name="lucide:folder-open" class="h-4 w-4 shrink-0 text-[#1A66F5]" />
 
                   <div class="min-w-0">
-                    <p class="text-[11px] font-medium uppercase tracking-wider text-gray-400">
-                      Topics
-                    </p>
-                    <p class="truncate text-xs text-gray-700">
+                    <p class="text-[10px] font-semibold text-[#8A99B3]">Topics</p>
+                    <p class="truncate text-[11px] text-[#0A2A66]">
                       {{ getTopicLabel(subject) }}
                     </p>
                   </div>
@@ -272,15 +268,15 @@
                 <div class="flex shrink-0 items-center gap-1">
                   <span
                     v-if="!isSubscribed"
-                    class="flex items-center gap-1 whitespace-nowrap rounded-sm bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-600"
+                    class="flex items-center gap-1 whitespace-nowrap rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-600"
                   >
                     <Icon name="lucide:lock" class="h-3 w-3" />
                     Pro
                   </span>
 
-                  <span v-else class="text-xs font-medium text-indigo-600">Edit</span>
+                  <span v-else class="text-[11px] font-bold text-[#0B63F6]">Edit</span>
 
-                  <Icon name="lucide:chevron-right" class="h-3.5 w-3.5 text-gray-400" />
+                  <Icon name="lucide:chevron-right" class="h-3.5 w-3.5 text-[#8c8b96]" />
                 </div>
               </button>
             </div>
@@ -289,13 +285,13 @@
 
         <!-- USER PROFILE (hidden for now) -->
         <section
-          class="mx-2 mt-3 hidden rounded-sm border border-gray-200 bg-white p-2.5 sm:mx-4"
+          class="mx-2 mt-3 hidden rounded-2xl bg-white p-3 shadow-[0_2px_8px_rgba(10,42,102,0.06)] sm:mx-4"
         >
           <div class="mb-2 flex items-center gap-1.5">
-            <Icon name="lucide:user-round" class="h-4 w-4 text-indigo-500" />
+            <Icon name="lucide:user-round" class="h-4 w-4 text-[#1A66F5]" />
             <div class="min-w-0">
-              <h3 class="text-sm font-medium text-gray-900">Student Profile</h3>
-              <p class="text-xs text-gray-400">Save your name for your practice session.</p>
+              <h3 class="text-[13px] font-extrabold">Student Profile</h3>
+              <p class="text-[10px] text-[#5B6E8F]">Save your name for your practice session.</p>
             </div>
           </div>
 
@@ -304,7 +300,7 @@
             type="text"
             list="students"
             placeholder="Enter your name"
-            class="w-full rounded-sm border border-gray-200 bg-gray-50 px-2.5 py-2 text-sm text-gray-700 outline-none transition focus:border-indigo-400 focus:bg-white"
+            class="w-full rounded-xl border border-slate-200/70 bg-[#f7f7fb] px-3 py-2 text-[12px] text-[#0A2A66] outline-none transition focus:border-[#1A66F5] focus:bg-white"
           />
 
           <datalist id="students">
@@ -316,19 +312,19 @@
         <section class="mt-3 px-2 sm:px-4">
           <button
             type="button"
-            class="flex w-full items-center justify-between rounded-sm border border-gray-200 bg-white p-2.5"
+            class="flex w-full items-center justify-between rounded-2xl bg-white px-3 py-3 shadow-[0_2px_8px_rgba(10,42,102,0.06)]"
             @click="showSettings = !showSettings"
           >
             <div class="flex min-w-0 items-center gap-2.5">
               <div
-                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-indigo-50 text-indigo-600"
+                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#E6E1FA] text-[#3B2BB8]"
               >
                 <Icon name="lucide:settings-2" class="h-4 w-4" />
               </div>
 
               <div class="min-w-0 text-left">
-                <h3 class="text-sm font-medium text-gray-900">Exam Settings</h3>
-                <p class="text-xs text-gray-500">
+                <h3 class="text-[13px] font-bold leading-tight">Exam Settings</h3>
+                <p class="mt-0.5 text-[10px] text-[#5B6E8F]">
                   {{ examModeLabel }} · {{ formatDurationLabel(examDuration) }}
                 </p>
               </div>
@@ -336,30 +332,28 @@
 
             <Icon
               :name="showSettings ? 'lucide:chevron-up' : 'lucide:chevron-down'"
-              class="h-4 w-4 shrink-0 text-gray-400"
+              class="h-4 w-4 shrink-0 text-[#8c8b96]"
             />
           </button>
 
           <div
             v-if="showSettings"
-            class="mt-1 space-y-3 rounded-sm border border-gray-200 bg-white p-3"
+            class="mt-2 space-y-3 rounded-2xl bg-white p-3 shadow-[0_2px_8px_rgba(10,42,102,0.06)]"
           >
             <!-- mode -->
             <div>
-              <label class="mb-1.5 block text-xs font-medium text-gray-700">
-                Examination Mode
-              </label>
+              <label class="mb-1.5 block text-[11px] font-bold">Examination Mode</label>
 
-              <div class="grid grid-cols-3 rounded-sm bg-gray-100 p-0.5">
+              <div class="grid grid-cols-3 rounded-full bg-[#f0eff4] p-0.5">
                 <button
                   v-for="mode in examModes"
                   :key="mode.value"
                   type="button"
-                  class="rounded-sm py-1.5 text-xs font-medium transition"
+                  class="rounded-full py-1.5 text-[11px] font-bold transition"
                   :class="
                     examMode === mode.value
-                      ? 'bg-indigo-600 text-white shadow-sm'
-                      : 'text-gray-500 active:bg-white'
+                      ? 'bg-[#1A66F5] text-white shadow-sm'
+                      : 'text-[#5B6E8F] active:bg-white'
                   "
                   @click="examMode = mode.value"
                 >
@@ -370,16 +364,14 @@
 
             <!-- duration -->
             <div>
-              <label class="mb-1.5 block text-xs font-medium text-gray-700">
-                Exam Duration
-              </label>
+              <label class="mb-1.5 block text-[11px] font-bold">Exam Duration</label>
 
               <div class="grid grid-cols-2 gap-2">
-                <label class="text-[11px] font-medium uppercase tracking-wider text-gray-400">
+                <label class="text-[10px] font-semibold text-[#8A99B3]">
                   Hours
                   <select
                     v-model.number="examDurationHours"
-                    class="mt-1 w-full rounded-sm border border-gray-200 bg-gray-50 px-2 py-2 text-sm normal-case tracking-normal text-gray-700 outline-none focus:border-indigo-400 focus:bg-white"
+                    class="mt-1 w-full rounded-xl border border-slate-200/70 bg-[#f7f7fb] px-2.5 py-1.5 text-[12px] font-normal text-[#0A2A66] outline-none focus:border-[#1A66F5] focus:bg-white"
                   >
                     <option v-for="hour in durationHours" :key="hour" :value="hour">
                       {{ String(hour).padStart(2, "0") }} hr
@@ -387,11 +379,11 @@
                   </select>
                 </label>
 
-                <label class="text-[11px] font-medium uppercase tracking-wider text-gray-400">
+                <label class="text-[10px] font-semibold text-[#8A99B3]">
                   Minutes
                   <select
                     v-model.number="examDurationMinutes"
-                    class="mt-1 w-full rounded-sm border border-gray-200 bg-gray-50 px-2 py-2 text-sm normal-case tracking-normal text-gray-700 outline-none focus:border-indigo-400 focus:bg-white"
+                    class="mt-1 w-full rounded-xl border border-slate-200/70 bg-[#f7f7fb] px-2.5 py-1.5 text-[12px] font-normal text-[#0A2A66] outline-none focus:border-[#1A66F5] focus:bg-white"
                   >
                     <option v-for="minute in durationMinutes" :key="minute" :value="minute">
                       {{ String(minute).padStart(2, "0") }} min
@@ -400,46 +392,46 @@
                 </label>
               </div>
 
-              <p class="mt-1 text-xs text-gray-500">
+              <p class="mt-1 text-[10px] text-[#5B6E8F]">
                 Duration: {{ formatDurationLabel(examDuration) }}
               </p>
             </div>
 
             <!-- shuffle questions -->
             <label
-              class="flex cursor-pointer items-center justify-between gap-2 rounded-sm bg-gray-50 p-2"
+              class="flex cursor-pointer items-center justify-between gap-2 rounded-xl bg-[#f7f7fb] px-2.5 py-2"
             >
               <div class="flex min-w-0 items-center gap-2">
-                <Icon name="lucide:shuffle" class="h-4 w-4 shrink-0 text-indigo-600" />
+                <Icon name="lucide:shuffle" class="h-4 w-4 shrink-0 text-[#3B2BB8]" />
                 <div class="min-w-0">
-                  <p class="text-sm font-medium text-gray-700">Shuffle Questions</p>
-                  <p class="text-xs text-gray-400">Randomize question order</p>
+                  <p class="text-[12px] font-bold">Shuffle Questions</p>
+                  <p class="text-[10px] text-[#5B6E8F]">Randomize question order</p>
                 </div>
               </div>
 
               <input
                 v-model="shuffleQuestions"
                 type="checkbox"
-                class="h-4 w-4 rounded-sm border-gray-300 accent-indigo-600"
+                class="h-4 w-4 rounded border-gray-300 accent-[#1A66F5]"
               />
             </label>
 
             <!-- shuffle options -->
             <label
-              class="flex cursor-pointer items-center justify-between gap-2 rounded-sm bg-gray-50 p-2"
+              class="flex cursor-pointer items-center justify-between gap-2 rounded-xl bg-[#f7f7fb] px-2.5 py-2"
             >
               <div class="flex min-w-0 items-center gap-2">
                 <Icon name="lucide:list-restart" class="h-4 w-4 shrink-0 text-emerald-600" />
                 <div class="min-w-0">
-                  <p class="text-sm font-medium text-gray-700">Shuffle Options</p>
-                  <p class="text-xs text-gray-400">Randomize answer choices</p>
+                  <p class="text-[12px] font-bold">Shuffle Options</p>
+                  <p class="text-[10px] text-[#5B6E8F]">Randomize answer choices</p>
                 </div>
               </div>
 
               <input
                 v-model="shuffleOptions"
                 type="checkbox"
-                class="h-4 w-4 rounded-sm border-gray-300 accent-indigo-600"
+                class="h-4 w-4 rounded border-gray-300 accent-[#1A66F5]"
               />
             </label>
           </div>
@@ -448,27 +440,27 @@
 
       <!-- BOTTOM ACTION BAR -->
       <div
-        class="sticky bottom-0 z-20 border-t border-gray-200 bg-white px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 sm:px-4"
+        class="sticky bottom-0 z-20 bg-white/90 px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 shadow-[0_-4px_14px_rgba(10,42,102,0.08)] backdrop-blur-[8px] sm:px-4"
       >
         <div class="mx-auto flex w-full max-w-5xl items-center gap-2">
           <button
             type="button"
-            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm border border-gray-200 bg-gray-50 text-gray-500 transition active:bg-gray-200"
+            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#f0eff4] text-[#5B6E8F] transition active:bg-slate-200"
             title="Exam instructions"
             @click="openInstructions"
           >
             <Icon name="lucide:info" class="h-4 w-4" />
           </button>
 
-          <div class="hidden min-w-0 shrink-0 text-xs leading-4 text-gray-500 sm:block">
-            <p class="font-medium text-gray-800">{{ totalQuestions }} questions</p>
+          <div class="hidden min-w-0 shrink-0 text-[10px] leading-4 text-[#5B6E8F] sm:block">
+            <p class="text-[12px] font-bold text-[#0A2A66]">{{ totalQuestions }} questions</p>
             <p>{{ selectedSubjects.length }} subject{{ selectedSubjects.length === 1 ? "" : "s" }}</p>
           </div>
 
           <button
             type="button"
             :disabled="isStarting"
-            class="flex h-10 min-w-0 flex-1 items-center justify-center gap-2 rounded-sm bg-primary px-3 text-sm font-medium text-white transition hover:bg-primary/95 active:brightness-125 disabled:cursor-not-allowed disabled:opacity-60"
+            class="flex h-10 min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-primary px-3 text-[13px] font-bold text-white shadow-[0_4px_10px_rgba(20,49,109,0.25)] transition hover:bg-primary/95 active:brightness-125 disabled:cursor-not-allowed disabled:opacity-60"
             @click="startExam"
           >
             <Icon
@@ -485,7 +477,7 @@
           </button>
         </div>
       </div>
-      <div class=" h-20 sm:h-0 w-full"></div>
+      <div class="h-20 w-full sm:h-0"></div>
     </main>
 
     <!-- INSTRUCTIONS MODAL -->
@@ -495,21 +487,21 @@
         class="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-2 backdrop-blur-sm sm:items-center"
         @click.self="showInstructions = false"
       >
-        <div class="w-full max-w-md rounded-sm border border-gray-200 bg-white p-4 shadow-2xl sm:p-5">
+        <div class="w-full max-w-md rounded-2xl bg-white p-4 shadow-2xl sm:p-5">
           <div class="mb-3 flex items-center justify-between">
             <div class="flex items-center gap-2">
               <div
-                class="flex h-8 w-8 items-center justify-center rounded-sm bg-indigo-50 text-indigo-600"
+                class="flex h-8 w-8 items-center justify-center rounded-full bg-[#DCE9FF] text-[#1A66F5]"
               >
                 <Icon name="lucide:info" class="h-4 w-4" />
               </div>
 
-              <h2 class="text-base font-medium text-gray-900">Exam Instructions</h2>
+              <h2 class="text-[15px] font-extrabold text-[#0A2A66]">Exam Instructions</h2>
             </div>
 
             <button
               type="button"
-              class="flex h-7 w-7 items-center justify-center rounded-sm bg-gray-100 text-gray-500 active:bg-gray-200"
+              class="flex h-7 w-7 items-center justify-center rounded-full bg-[#f0eff4] text-[#5B6E8F] active:bg-slate-200"
               @click="showInstructions = false"
             >
               <Icon name="lucide:x" class="h-4 w-4" />
@@ -517,22 +509,22 @@
           </div>
 
           <ul class="space-y-2.5">
-            <li class="flex items-start gap-2 text-sm leading-5 text-gray-600">
+            <li class="flex items-start gap-2 text-[12px] leading-snug text-[#5B6E8F]">
               <Icon name="lucide:check-circle" class="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
               Select the subjects you want to practice.
             </li>
 
-            <li class="flex items-start gap-2 text-sm leading-5 text-gray-600">
-              <Icon name="lucide:calendar-days" class="mt-0.5 h-4 w-4 shrink-0 text-indigo-500" />
+            <li class="flex items-start gap-2 text-[12px] leading-snug text-[#5B6E8F]">
+              <Icon name="lucide:calendar-days" class="mt-0.5 h-4 w-4 shrink-0 text-[#1A66F5]" />
               Choose your preferred year, topics, and question count.
             </li>
 
-            <li class="flex items-start gap-2 text-sm leading-5 text-gray-600">
+            <li class="flex items-start gap-2 text-[12px] leading-snug text-[#5B6E8F]">
               <Icon name="lucide:clock" class="mt-0.5 h-4 w-4 shrink-0 text-orange-500" />
               Complete the examination before the timer ends.
             </li>
 
-            <li class="flex items-start gap-2 text-sm leading-5 text-gray-600">
+            <li class="flex items-start gap-2 text-[12px] leading-snug text-[#5B6E8F]">
               <Icon name="lucide:shuffle" class="mt-0.5 h-4 w-4 shrink-0 text-purple-500" />
               You can shuffle questions and answer options.
             </li>
@@ -540,7 +532,7 @@
 
           <button
             type="button"
-            class="mt-4 w-full rounded-sm bg-[#4f46e5] py-2.5 text-sm font-medium text-white transition active:brightness-90"
+            class="mt-4 w-full rounded-full bg-[#1A66F5] py-2.5 text-[13px] font-bold text-white transition active:brightness-90"
             @click="showInstructions = false"
           >
             Got It
@@ -573,7 +565,6 @@
     />
   </div>
 </template>
-
 <script setup>
 import { ref, computed, watch, onMounted } from "vue";
 import subjectsdetails from "~/data/subjectdetail.js";
