@@ -16,9 +16,10 @@ type LocalUser = {
   lastName: string;
   email: string;
   role: string;
+  // Login token returned by /auth/login. Only kept inside the Tauri app (see saveUser).
+  refreshToken?: string;
 };
 
-// ✅ WEB CHANGE
 // Same small API on both platforms:
 //   - Tauri app -> the native plugin-store file (exactly as before)
 //   - Browser   -> localStorage (the Tauri plugin does not exist there)
@@ -79,6 +80,10 @@ let initializationPromise: Promise<void> | null = null;
 export const useExamTipsAuth = () => {
   const isLoggedIn = computed(() => !!user.value);
 
+  // Tauri has no browser cookie jar, so the app sends this as a Bearer token.
+  // In the browser the httpOnly cookie is used instead, so this stays null.
+  const token = computed(() => (isTauri() ? user.value?.refreshToken ?? null : null));
+
   const isActivated = computed(() => {
     if (!license.value) return false;
 
@@ -119,9 +124,17 @@ export const useExamTipsAuth = () => {
   const saveUser = async (newUser: LocalUser) => {
     if (!store) await initialize();
 
-    user.value = newUser;
+    // Browser: the login cookie is httpOnly, so never keep the token
+    // in localStorage where page scripts could read it.
+    let toSave = newUser;
+    if (!isTauri()) {
+      const { refreshToken: _removed, ...rest } = newUser;
+      toSave = rest as LocalUser;
+    }
 
-    await store!.set("user", newUser);
+    user.value = toSave;
+
+    await store!.set("user", toSave);
     await store!.save();
   };
 
@@ -156,6 +169,8 @@ export const useExamTipsAuth = () => {
     return deviceId;
   };
 
+  // Clears the login and the license. The device id is kept on purpose,
+  // so logging in again from this device is still recognised as the same device.
   const clearSession = async () => {
     if (!store) await initialize();
 
@@ -170,6 +185,7 @@ export const useExamTipsAuth = () => {
   return {
     user,
     license,
+    token,
     isLoggedIn,
     isActivated,
     initialized,
