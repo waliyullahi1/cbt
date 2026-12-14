@@ -6,7 +6,7 @@ import {
   softwareFetch,
 } from "~/utils/softwareSecurity";
 
-let softwareActivated = false;
+let softwareActivated = true;
 let initializationPromise: Promise<void> | null = null;
 
 export function isSoftwareActivated(): boolean {
