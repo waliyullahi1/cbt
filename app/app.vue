@@ -258,6 +258,7 @@ function clearReadyFlag(): void {
 ========================================================= */
 
 const auth = useExamTipsAuth()
+const { load } = useNotifications()
 const software = useSoftwareSecurity()
 const { init: initAppUpdate } = useAppUpdate()
 
@@ -292,8 +293,18 @@ useHead({
 ========================================================= */
 // Start checking for app updates once startup has finished
 watch(startupReady, (ready) => {
-  if (ready) initAppUpdate()
+  if (!ready) return
+  initAppUpdate()
+  void load() // registers the device and fills the badge
 })
+
+// Login or logout after startup: link or unlink this device
+watch(
+  () => (auth as any).token?.value ?? (auth as any).token,
+  () => {
+    if (startupReady.value) void load()
+  }
+)
 function startupLog(
   message: string,
   details?: unknown,
