@@ -2,7 +2,7 @@ import tailwindcss from "@tailwindcss/vite";
 
 const host = process.env.TAURI_DEV_HOST;
 const isTauriBuild = Boolean(process.env.TAURI_ENV_PLATFORM);
-const apiUrl = process.env.NUXT_PUBLIC_API_URL || "www.api.examtips.abanise.com";
+const apiUrl = process.env.NUXT_PUBLIC_API_URL || "https://www.api.examtips.abanise.com";
 
 console.log("API URL:", apiUrl);
 console.log("Firebase project:", process.env.NUXT_PUBLIC_FIREBASE_PROJECT_ID);
