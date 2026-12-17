@@ -505,7 +505,7 @@ const currentUser = computed(() => {
 const menuOpen = ref(false)
 
 const { unreadTotal, load: loadNotifications } = useNotifications()
-
+const { refreshOldUser } = usePush()
 const refreshNotifications = () => {
   if (document.visibilityState === "visible") loadNotifications()
 }
@@ -778,6 +778,7 @@ onMounted(() => {
   updateGreeting()
   loadNotifications()
   openFromQuery()
+  refreshOldUser()
   document.addEventListener("visibilitychange", refreshNotifications)
 })
 
