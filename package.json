@@ -57,7 +57,8 @@
     "tauri-plugin-keyring-store-api": "^0.2.0",
     "typescript": "^7.0.2",
     "vue": "^3.5.40",
-    "vue-router": "^5.2.0"
+    "vue-router": "^5.2.0",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@iconify-json/heroicons": "^1.2.3",

@@ -237,21 +237,33 @@ export function useNotifications() {
   }
 
   // Register or update the device's Firebase push token.
+   // Register or update the device's Firebase push token (Tauri app).
   async function registerPushToken(token: string, userId = getUserId()) {
     if (!token?.trim()) {
       throw new Error('A valid FCM token is required.')
     }
 
-    return useApiFetch<NotificationApiResponse>(
-      `${API}/devices/register`,
-      {
-        method: 'POST',
-        body: {
-          token: token.trim()
-        },
-        headers: await requestHeaders(userId)
-      }
-    )
+    return useApiFetch<NotificationApiResponse>(`${API}/devices/register`, {
+      method: 'POST',
+      body: { token: token.trim() },
+      headers: await requestHeaders(userId)
+    })
+  }
+
+  // Register or update the browser's web push subscription (PWA).
+  async function registerWebPush(
+    subscription: PushSubscriptionJSON,
+    userId = getUserId()
+  ) {
+    if (!subscription?.endpoint) {
+      throw new Error('A valid push subscription is required.')
+    }
+
+    return useApiFetch<NotificationApiResponse>(`${API}/devices/register`, {
+      method: 'POST',
+      body: { subscription },
+      headers: await requestHeaders(userId)
+    })
   }
 
   return {
@@ -264,6 +276,7 @@ export function useNotifications() {
     load,
     markRead,
     markAppOpened,
-    registerPushToken
+    registerPushToken,
+    registerWebPush
   }
 }

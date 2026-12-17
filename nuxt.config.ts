@@ -10,46 +10,26 @@ console.log("Firebase project:", process.env.NUXT_PUBLIC_FIREBASE_PROJECT_ID);
 export default defineNuxtConfig({
   compatibilityDate: "2025-07-15",
 
-  devtools: {
-    enabled: false,
-  },
+  devtools: { enabled: false },
 
-  modules: [
-    "@nuxt/icon",
-    "@vite-pwa/nuxt",
-    "@nuxt/fonts",
-    "@nuxt/ui",
-  ],
+  modules: ["@nuxt/icon", "@vite-pwa/nuxt", "@nuxt/fonts", "@nuxt/ui"],
 
   ssr: false,
 
-  nitro: {
-    preset: "static",
-  },
+  nitro: { preset: "static" },
 
-  css: [
-    "~/assets/css/main.css",
-    "katex/dist/katex.min.css",
-  ],
+  css: ["~/assets/css/main.css", "katex/dist/katex.min.css"],
 
-  // --------------------------------------------------
-  // PWA CONFIGURATION
-  // --------------------------------------------------
-
+  // PWA
   pwa: {
     registerType: "autoUpdate",
 
     // The Tauri app ships its own files, so remove any old service worker there
     selfDestroying: isTauriBuild,
 
-    // Look for a new version every hour while the app is open
-    client: {
-      periodicSyncForUpdates: 3600,
-    },
+    client: { periodicSyncForUpdates: 3600 },
 
-    devOptions: {
-      enabled: false,
-    },
+    devOptions: { enabled: false },
 
     manifest: {
       id: "/",
@@ -62,28 +42,24 @@ export default defineNuxtConfig({
       display: "standalone",
       orientation: "portrait",
 
+      // Reuse the open app window when a link or notification opens it
+      launch_handler: { client_mode: "navigate-existing" },
+
+      // Lets the website detect that the PWA is installed
+      related_applications: [
+        {
+          platform: "webapp",
+          url: "https://www.app.examtips.abanise.com/manifest.webmanifest",
+        },
+      ],
+
       background_color: "#ffffff",
       theme_color: "#1F319D",
 
       icons: [
-        {
-          src: "/pwa-192x192.png",
-          sizes: "192x192",
-          type: "image/png",
-          purpose: "any",
-        },
-        {
-          src: "/pwa-512x512.png",
-          sizes: "512x512",
-          type: "image/png",
-          purpose: "any",
-        },
-        {
-          src: "/pwa-512x512.png",
-          sizes: "512x512",
-          type: "image/png",
-          purpose: "maskable",
-        },
+        { src: "/pwa-192x192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+        { src: "/pwa-512x512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+        { src: "/pwa-512x512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
       ],
     },
 
@@ -93,16 +69,12 @@ export default defineNuxtConfig({
       ],
 
       maximumFileSizeToCacheInBytes: 50 * 1024 * 1024,
-
       cleanupOutdatedCaches: true,
       skipWaiting: true,
       clientsClaim: true,
-
       navigateFallback: null,
 
       runtimeCaching: [
-        // Pages: network first, saved copy only if the network fails.
-        // New cache name so old stale entries are discarded.
         {
           urlPattern: ({ request }) => request.mode === "navigate",
           handler: "NetworkFirst",
@@ -111,40 +83,24 @@ export default defineNuxtConfig({
             networkTimeoutSeconds: 5,
           },
         },
-
-        // Images
         {
           urlPattern: ({ request }) => request.destination === "image",
           handler: "StaleWhileRevalidate",
           options: {
             cacheName: "examtips-images-v2",
-            expiration: {
-              maxEntries: 300,
-              maxAgeSeconds: 60 * 60 * 24 * 30,
-            },
-            cacheableResponse: {
-              statuses: [0, 200],
-            },
+            expiration: { maxEntries: 300, maxAgeSeconds: 60 * 60 * 24 * 30 },
+            cacheableResponse: { statuses: [0, 200] },
           },
         },
-
-        // Fonts
         {
           urlPattern: ({ request }) => request.destination === "font",
           handler: "CacheFirst",
           options: {
             cacheName: "examtips-fonts",
-            expiration: {
-              maxEntries: 50,
-              maxAgeSeconds: 60 * 60 * 24 * 365,
-            },
-            cacheableResponse: {
-              statuses: [0, 200],
-            },
+            expiration: { maxEntries: 50, maxAgeSeconds: 60 * 60 * 24 * 365 },
+            cacheableResponse: { statuses: [0, 200] },
           },
         },
-
-        // Bundled SQLite databases (rename the file when its content changes)
         {
           urlPattern: ({ url }) =>
             url.origin === self.location.origin &&
@@ -153,36 +109,23 @@ export default defineNuxtConfig({
           handler: "CacheFirst",
           options: {
             cacheName: "examtips-databases",
-            cacheableResponse: {
-              statuses: [200],
-            },
+            cacheableResponse: { statuses: [200] },
           },
         },
       ],
     },
   },
 
-  // --------------------------------------------------
-  // APP CONFIGURATION
-  // --------------------------------------------------
-
   app: {
     // Tauri uses relative paths, the hosted website uses root paths
     baseURL: isTauriBuild ? "./" : "/",
 
-    pageTransition: {
-      name: "page-sheet",
-      mode: "out-in",
-    },
+    pageTransition: { name: "page-sheet", mode: "out-in" },
 
     head: {
       title: "ExamTips",
       titleTemplate: "%s | ExamTips",
-
-      htmlAttrs: {
-        lang: "en",
-      },
-
+      htmlAttrs: { lang: "en" },
       meta: [
         { charset: "utf-8" },
         {
@@ -197,7 +140,6 @@ export default defineNuxtConfig({
             "Prepares for JAMB and WAEC with ExamTips. Practise past questions, take CBT mock exams, and study exam-focused lessons.",
         },
       ],
-
       link: [
         { rel: "icon", type: "image/png", href: "/image/pwa-192x192.png" },
         { rel: "apple-touch-icon", href: "/image/pwa-512x512.png" },
@@ -206,47 +148,22 @@ export default defineNuxtConfig({
     },
   },
 
-  // --------------------------------------------------
-  // DEVELOPMENT SERVER
-  // --------------------------------------------------
-
-  devServer: {
-    host: "0.0.0.0",
-    port: 3000,
-  },
-
-  // --------------------------------------------------
-  // VITE CONFIGURATION
-  // --------------------------------------------------
+  devServer: { host: "0.0.0.0", port: 3000 },
 
   vite: {
     plugins: [tailwindcss()],
-
     clearScreen: false,
-
     envPrefix: ["VITE_", "TAURI_"],
 
     server: {
       host: "0.0.0.0",
       strictPort: true,
-
-      watch: {
-        usePolling: true,
-        interval: 500,
-      },
-
-      hmr: host
-        ? {
-            protocol: "ws",
-            host,
-            clientPort: 3000,
-          }
-        : undefined,
+      watch: { usePolling: true, interval: 500 },
+      hmr: host ? { protocol: "ws", host, clientPort: 3000 } : undefined,
     },
 
     optimizeDeps: {
       entries: ["**/*.vue"],
-
       include: [
         "dompurify",
         "@meforma/vue-toaster",
@@ -266,13 +183,8 @@ export default defineNuxtConfig({
     },
   },
 
-  // --------------------------------------------------
-  // ICON CONFIGURATION
-  // --------------------------------------------------
-
   icon: {
     provider: "none",
-
     clientBundle: {
       scan: true,
       includeCustomCollections: true,
@@ -280,18 +192,10 @@ export default defineNuxtConfig({
     },
   },
 
-  // --------------------------------------------------
-  // SEO CONFIGURATION
-  // --------------------------------------------------
-
   site: {
-    url: "https://www.examtips.abanise.com",
+    url: "https://www.app.examtips.abanise.com",
     name: "ExamTips",
   },
-
-  // --------------------------------------------------
-  // ENVIRONMENT VARIABLES
-  // --------------------------------------------------
 
   runtimeConfig: {
     mapboxSecret: process.env.MAPBOX_SECRET || "",
@@ -301,15 +205,15 @@ export default defineNuxtConfig({
       projectName: "ExamTips",
       apiUrl,
 
-      // Firebase Web App configuration
+      // Web push public key (same as the backend's VAPID_PUBLIC_KEY)
+      vapidPublicKey: process.env.NUXT_PUBLIC_VAPID_PUBLIC_KEY || "",
+
       firebaseApiKey: process.env.NUXT_PUBLIC_FIREBASE_API_KEY || "",
       firebaseAuthDomain: process.env.NUXT_PUBLIC_FIREBASE_AUTH_DOMAIN || "",
       firebaseProjectId: process.env.NUXT_PUBLIC_FIREBASE_PROJECT_ID || "",
       firebaseStorageBucket: process.env.NUXT_PUBLIC_FIREBASE_STORAGE_BUCKET || "",
       firebaseMessagingSenderId: process.env.NUXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || "",
       firebaseAppId: process.env.NUXT_PUBLIC_FIREBASE_APP_ID || "",
-
-      // Firebase Cloud Messaging VAPID public key
       firebaseVapidKey: process.env.NUXT_PUBLIC_FIREBASE_VAPID_KEY || "",
     },
   },
