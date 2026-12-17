@@ -100,6 +100,11 @@ async function openBundledDatabase(filename: string) {
   }
 
   const bytes = new Uint8Array(await response.arrayBuffer())
+
+  // Force rollback-journal mode so a read-only in-memory copy can open
+  if (bytes[18] === 2) bytes[18] = 1
+  if (bytes[19] === 2) bytes[19] = 1
+
   const sqlite3 = await getSqlite3()
   const db = new sqlite3.oo1.DB(':memory:', 'c')
   const data = sqlite3.wasm.allocFromTypedArray(bytes)
@@ -131,7 +136,6 @@ async function openBundledDatabase(filename: string) {
     }
   }
 }
-
 function closeConnection(name: string) {
   const filename = normalizeName(name)
   const db = connections.get(filename)

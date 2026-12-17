@@ -55,6 +55,7 @@
       <NuxtPage />
       
     </NuxtLayout>
+    <NotificationPrompt />
    
   </div>
  </div>
@@ -64,6 +65,8 @@
 <script setup lang="ts">
 import {
   onMounted,
+  onBeforeUnmount,
+  computed,
   ref,
   watch
 } from "vue"
@@ -71,7 +74,7 @@ import {
 import {
   initializeDatabases,  getDictDB,
 } from "~/utils/databases"
-
+import { listenForForegroundMessages } from "~/utils/firebase-messaging.client";
 
 
 import {
@@ -107,6 +110,7 @@ import {
 } from "~/utils/deviceInfo"
 
 const runtimeConfig = useRuntimeConfig()
+
 
 const analyticsInstallationKey = "examtips_analytics_installation"
 const analyticsFirstOpenRecordedKey = "examtips_analytics_first_open_recorded"
@@ -258,7 +262,7 @@ function clearReadyFlag(): void {
 ========================================================= */
 
 const auth = useExamTipsAuth()
-const { load } = useNotifications()
+const { load, markAppOpened } = useNotifications()
 const software = useSoftwareSecurity()
 const { init: initAppUpdate } = useAppUpdate()
 
@@ -288,14 +292,40 @@ useHead({
   ],
 })
 
+
+/* =========================================================
+   RECORD APP OPENS (last opened time per device)
+========================================================= */
+
+// The id of the logged-in user, or '' when nobody is logged in
+const currentUserId = computed(() => {
+  const authUser = (auth as any).user
+  const user = authUser?.value ?? authUser
+  return String(user?._id ?? user?.id ?? "")
+})
+
+function onVisible() {
+  if (document.visibilityState === "visible") void markAppOpened()
+}
+
+// On a fresh start the user is often not loaded yet when the app mounts,
+// so the first ping is skipped. Ping again as soon as the user is known
+// (this also covers a user logging in).
+watch(currentUserId, (id) => {
+  if (id) void markAppOpened()
+})
+
+
 /* =========================================================
    LOGGING
 ========================================================= */
+
 // Start checking for app updates once startup has finished
 watch(startupReady, (ready) => {
   if (!ready) return
   initAppUpdate()
-  void load() // registers the device and fills the badge
+  void load()          // registers the device and fills the badge
+  void markAppOpened() // the session is loaded by now
 })
 
 // Login or logout after startup: link or unlink this device
@@ -305,6 +335,7 @@ watch(
     if (startupReady.value) void load()
   }
 )
+
 function startupLog(
   message: string,
   details?: unknown,
@@ -903,11 +934,28 @@ async function initializeApp(): Promise<void> {
    MOUNT
 ========================================================= */
 
-onMounted(() => {
+onMounted(async () => {
   // The logo is drawn: tell Android it can remove the native splash.
   requestAnimationFrame(() =>
     requestAnimationFrame(() => (window as any).SplashBridge?.ready?.()),
   )
+
+  // Record the open, and again whenever the app returns to the foreground
+  void markAppOpened()
+  document.addEventListener("visibilitychange", onVisible)
+
+  // Show push notifications while the app is open (web/PWA only, not Tauri)
+  if (!isTauri()) {
+    listenForForegroundMessages(async (payload) => {
+      const reg = await navigator.serviceWorker.getRegistration(
+        "/firebase-cloud-messaging-push-scope",
+      )
+      reg?.showNotification(payload.notification?.title || "ExamTips", {
+        body: payload.notification?.body,
+        icon: "/pwa-192x192.png",
+      })
+    })
+  }
 
   // On mobile, keep the splash until the 2s animation has finished,
   // even if startup is faster. Skipped on a page refresh in the same session.
@@ -917,6 +965,10 @@ onMounted(() => {
   }
 
   void initializeApp()
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener("visibilitychange", onVisible)
 })
 </script>
 

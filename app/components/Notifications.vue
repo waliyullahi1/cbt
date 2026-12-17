@@ -1,16 +1,21 @@
 <script setup lang="ts">
 import type { NotificationItem } from '~/composables/useNotifications'
+import { isConnectionProblem } from '~/utils/friendlyError'
 
 type NotificationType = NotificationItem['type']
 
 const emit = defineEmits<{ (e: 'gohome'): void }>()
 
 /* ---------------- Data (shared with the dashboard badge) ---------------- */
-const { items, loading, loadError, load, markRead } = useNotifications()
+const { items, loading, loadError, loadErrorInfo, load, markRead } = useNotifications()
 const brokenImages = reactive<Record<string, boolean>>({})   // hide an image that fails to load
 
-
-
+// Blue-grey icon for connection problems, red for everything else
+const errorIconClass = computed(() =>
+  loadErrorInfo.value && isConnectionProblem(loadErrorInfo.value.kind)
+    ? 'text-[#4a8af4]'
+    : 'text-[#f01a1a]'
+)
 
 // The dashboard already refreshes when the app comes back from the background
 onMounted(load)
@@ -74,6 +79,7 @@ async function openNotification(item: NotificationItem) {
   if (item.path) await openLink(item.path)
 }
 </script>
+
 <template>
   <div
     class="flex h-dvh w-full min-w-0 flex-col overflow-hidden bg-gradient-to-b from-[#ece8fb] via-[#f4f2fc] to-[#f7f7fb] text-[#1c1b3a]"
@@ -150,11 +156,29 @@ async function openNotification(item: NotificationItem) {
       </p>
 
       <!-- Error -->
-      <div v-else-if="loadError" class="py-12 text-center">
-        <p class="text-[11px] text-red-600">{{ loadError }}</p>
+      <div
+        v-else-if="loadError"
+        class="flex flex-col items-center py-12 text-center"
+      >
+        <span class="flex h-14 w-14 items-center justify-center rounded-full bg-white">
+          <Icon
+            :name="loadErrorInfo?.icon ?? 'lucide:triangle-alert'"
+            class="h-7 w-7"
+            :class="errorIconClass"
+          />
+        </span>
+
+        <p class="mt-3 text-[13px] font-bold">
+          {{ loadErrorInfo?.title ?? 'Something went wrong' }}
+        </p>
+
+        <p class="mt-1 max-w-[16rem] text-[11px] leading-snug text-[#6b6a76]">
+          {{ loadError }}
+        </p>
+
         <button
           type="button"
-          class="mt-3 rounded-full bg-[#1A66F5] px-4 py-2 text-[11px] font-bold text-white active:brightness-90"
+          class="mt-4 rounded-full bg-[#1A66F5] px-4 py-2 text-[11px] font-bold text-white active:brightness-90"
           @click="load"
         >
           Try again
@@ -168,14 +192,12 @@ async function openNotification(item: NotificationItem) {
           class="overflow-hidden rounded-2xl bg-white"
           @click="openNotification(item)"
         >
-        
           <!-- Banner image (optional) -->
           <img
             v-if="item.image && !brokenImages[item.id]"
             :src="item.image"
             :alt="item.title"
             loading="lazy"
-           
             class="block h-20 w-full bg-[#f0eff4] object-cover"
             @error="brokenImages[item.id] = true"
           />
@@ -187,15 +209,8 @@ async function openNotification(item: NotificationItem) {
                 v-if="!item.image || brokenImages[item.id]"
                 class="relative flex h-7 w-7 shrink-0 items-center justify-center"
               >
-                <span class="flex h-7 w-7 items-center justify-center rounded-full bg-[#9a2fe0]">
-                  <svg
-                    class="h-4 w-4" viewBox="0 0 24 24" fill="none"
-                    stroke="white" stroke-width="2.2"
-                    stroke-linecap="round" stroke-linejoin="round"
-                  >
-                    <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
-                    <path d="M12 8l4 2.2v3.6L12 16l-4-2.2v-3.6L12 8z" />
-                  </svg>
+                <span class="flex h-7 w-7 items-center justify-center rounded-full  bg-[#032B64]">
+                 <img src="/images/white_logo.svg"  alt="" class="h-5 w-5" />
                 </span>
 
                 <span

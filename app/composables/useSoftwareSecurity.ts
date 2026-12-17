@@ -8,9 +8,10 @@ import {
 
 let softwareActivated = true;
 let initializationPromise: Promise<void> | null = null;
+const FREE_ACCESS_MODE = true;
 
 export function isSoftwareActivated(): boolean {
-  return softwareActivated;
+  return FREE_ACCESS_MODE || softwareActivated;
 }
 
 export const useSoftwareSecurity =
@@ -74,14 +75,13 @@ export const useSoftwareSecurity =
     async function activate(
       token: string,
     ) {
-      console.log('fasasasasasaasssssssssssa');
+     
 
       const data =
         await activateSoftware(
           token,
         );
-      console.log('fasasasasasaasssssssssssa2');
-
+      
       installationId.value =
         data?.installationId ||
         null;
@@ -93,7 +93,7 @@ export const useSoftwareSecurity =
 
       systemId.value =
         await getSystemId();
-      console.log('systemId.valuesystemId.value');
+    
 
       return data;
     }

@@ -1,6 +1,7 @@
 // ~/composables/useApiFetch.ts
 import { createFetch } from "ofetch"
 import { isTauri } from "@tauri-apps/api/core"
+import { describeError } from "~/utils/friendlyError"
 
 type FetchOptions<T> = Parameters<typeof $fetch<T>>[1]
 
@@ -30,8 +31,7 @@ export async function useApiFetch<T = any>(
 
   try {
     const client = await getClient()
-    console.log(config.public.apiUrl,'ddffdfdffffffffffffffffffff');
-    
+
     const data = await client<T>(url, {
       baseURL: config.public.apiUrl,
       timeout: 30000,
@@ -54,21 +54,22 @@ export async function useApiFetch<T = any>(
       success: true,
       data: data as T,
       message: null,
+      friendly: null,
       status: 200,
       error: null,
     }
   } catch (error: any) {
+    // Technical details stay in the console only
     console.error("API ERROR:", url, error)
+
+    const friendly = describeError(error)
 
     return {
       success: false,
       data: null,
-      status: error?.status || error?.statusCode || 500,
-      message:
-        error?.data?.message ||
-        error?.statusMessage ||
-        error?.message ||
-        "Request failed",
+      status: friendly.status ?? error?.status ?? error?.statusCode ?? 500,
+      message: friendly.message, // safe to show to students
+      friendly,                  // { kind, icon, title, message, status }
       error,
     }
   }

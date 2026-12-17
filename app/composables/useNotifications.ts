@@ -1,8 +1,8 @@
-
 // ~/composables/useNotifications.ts
 
 import { getSystemId } from '~/utils/softwareSecurity'
 import { getPlatform, getAppVersion } from '~/utils/deviceInfo'
+import { describeError, type FriendlyError } from '~/utils/friendlyError'
 
 export interface NotificationItem {
   id: string
@@ -26,6 +26,9 @@ const API = '/api/device'
 
 // Shared device ID promise to prevent generating multiple IDs.
 let deviceIdPromise: Promise<string> | null = null
+
+// Time of the last "app opened" ping, so quick repeats are skipped on the phone too.
+let lastOpenPing = 0
 
 function getDeviceId(): Promise<string> {
   if (!deviceIdPromise) {
@@ -59,19 +62,16 @@ export function useNotifications() {
   const auth = useExamTipsAuth()
 
   // Shared notification state.
-  const items = useState<NotificationItem[]>(
-    'notifications',
-    () => []
-  )
+  const items = useState<NotificationItem[]>('notifications', () => [])
+  const loading = useState<boolean>('notifications-loading', () => true)
 
-  const loading = useState<boolean>(
-    'notifications-loading',
-    () => true
-  )
+  // Plain message (kept so existing components keep working).
+  const loadError = useState<string>('notifications-error', () => '')
 
-  const loadError = useState<string>(
-    'notifications-error',
-    () => ''
+  // Friendly error details: { kind, icon, title, message }.
+  const loadErrorInfo = useState<FriendlyError | null>(
+    'notifications-error-info',
+    () => null
   )
 
   // Keep notification state safe even if another component changes it.
@@ -88,21 +88,13 @@ export function useNotifications() {
   function getUserId(): string {
     const authUser = (auth as any).user
 
-    const user =
-      authUser?.value ??
-      authUser
+    const user = authUser?.value ?? authUser
 
-    return String(
-      user?._id ??
-      user?.id ??
-      ''
-    )
+    return String(user?._id ?? user?.id ?? '')
   }
 
   // Headers required by the backend.
-  async function requestHeaders(): Promise<Record<string, string>> {
-    const userId = getUserId()
-
+  async function requestHeaders(userId = getUserId()): Promise<Record<string, string>> {
     return {
       'X-Device-Id': await getDeviceId(),
       'X-Platform': await getPlatform(),
@@ -112,12 +104,22 @@ export function useNotifications() {
     }
   }
 
+  function setError(info: FriendlyError) {
+    loadErrorInfo.value = info
+    loadError.value = info.message
+  }
+
+  function clearError() {
+    loadErrorInfo.value = null
+    loadError.value = ''
+  }
+
   // Load notifications from the backend.
   async function load(): Promise<void> {
     if (!import.meta.client) return
 
     loading.value = true
-    loadError.value = ''
+    clearError()
 
     try {
       const res = await useApiFetch<NotificationApiResponse>(
@@ -126,8 +128,6 @@ export function useNotifications() {
           headers: await requestHeaders()
         }
       )
-
-      console.log('Notifications API response:', res)
 
       // Handle a response wrapped inside another data property.
       const response = res as any
@@ -142,22 +142,29 @@ export function useNotifications() {
 
       if (payload?.success) {
         items.value = normalizeNotifications(payload.data)
-
-        loadError.value = ''
+        clearError()
       } else {
-        if (payload?.status === 401 || response?.status === 401) {
+        const status = payload?.status ?? response?.status
+
+        if (status === 401) {
           items.value = []
         }
 
-        loadError.value =
-          payload?.message ||
-          response?.message ||
-          'Could not load notifications.'
+        // The request itself failed: useApiFetch already built a friendly error.
+        // Otherwise the backend answered with success: false, so describe that.
+        const info: FriendlyError =
+          response?.friendly ??
+          describeError({
+            status,
+            data: { message: payload?.message || response?.message }
+          })
+
+        setError(info)
       }
     } catch (error) {
       console.error('Load notifications error:', error)
 
-      loadError.value = 'Could not load notifications.'
+      setError(describeError(error))
 
       // Never allow items.value to become an object or undefined.
       if (!Array.isArray(items.value)) {
@@ -179,9 +186,7 @@ export function useNotifications() {
     }
 
     // Optimistically update the UI.
-    const notification = items.value.find(
-      notification => notification.id === item.id
-    )
+    const notification = items.value.find(n => n.id === item.id)
 
     if (!notification) return
 
@@ -207,8 +212,32 @@ export function useNotifications() {
     }
   }
 
+  // Tell the backend the app was opened. Silent: never shows an error.
+  async function markAppOpened(): Promise<void> {
+    if (!import.meta.client) return
+
+    const userId = getUserId()
+    if (!userId) return // guests are not tracked
+
+    if (Date.now() - lastOpenPing < 60_000) return
+    lastOpenPing = Date.now()
+
+    try {
+      const res = await useApiFetch(`${API}/devices/opened`, {
+        method: 'POST',
+        headers: await requestHeaders(userId)
+      })
+
+      // Allow a retry soon if the ping failed (offline, server error)
+      if (!res?.success) lastOpenPing = 0
+    } catch (error) {
+      lastOpenPing = 0
+      console.error('App open ping failed:', error)
+    }
+  }
+
   // Register or update the device's Firebase push token.
-  async function registerPushToken(token: string) {
+  async function registerPushToken(token: string, userId = getUserId()) {
     if (!token?.trim()) {
       throw new Error('A valid FCM token is required.')
     }
@@ -220,7 +249,7 @@ export function useNotifications() {
         body: {
           token: token.trim()
         },
-        headers: await requestHeaders()
+        headers: await requestHeaders(userId)
       }
     )
   }
@@ -229,10 +258,12 @@ export function useNotifications() {
     items,
     loading,
     loadError,
+    loadErrorInfo,
     unreadTotal,
     unreadCount,
     load,
     markRead,
+    markAppOpened,
     registerPushToken
   }
 }

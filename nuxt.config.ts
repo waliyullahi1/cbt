@@ -2,9 +2,10 @@ import tailwindcss from "@tailwindcss/vite";
 
 const host = process.env.TAURI_DEV_HOST;
 const isTauriBuild = Boolean(process.env.TAURI_ENV_PLATFORM);
-const apiUrl = process.env.NUXT_PUBLIC_API_URL || "https://www.api.examtips.abanise.com";
+const apiUrl = process.env.NUXT_PUBLIC_API_URL || "http://localhost:5000";
 
 console.log("API URL:", apiUrl);
+console.log("Firebase project:", process.env.NUXT_PUBLIC_FIREBASE_PROJECT_ID);
 
 export default defineNuxtConfig({
   compatibilityDate: "2025-07-15",
@@ -97,23 +98,21 @@ export default defineNuxtConfig({
       skipWaiting: true,
       clientsClaim: true,
 
-      // Don't always serve the saved page
       navigateFallback: null,
 
       runtimeCaching: [
-        // Pages: try the internet first, use the saved copy only if that fails
+        // Pages: network first, saved copy only if the network fails.
+        // New cache name so old stale entries are discarded.
         {
           urlPattern: ({ request }) => request.mode === "navigate",
           handler: "NetworkFirst",
           options: {
-            cacheName: "examtips-pages",
+            cacheName: "examtips-pages-v2",
             networkTimeoutSeconds: 5,
-            // One saved copy serves every route offline
-            plugins: [{ cacheKeyWillBeUsed: async () => "/" }],
           },
         },
 
-        // Images: show the saved copy, then fetch the latest one for next time
+        // Images
         {
           urlPattern: ({ request }) => request.destination === "image",
           handler: "StaleWhileRevalidate",
@@ -195,7 +194,7 @@ export default defineNuxtConfig({
         {
           name: "description",
           content:
-            "Prepare for JAMB and WAEC with ExamTips. Practise past questions, take CBT mock exams, and study exam-focused lessons.",
+            "Prepares for JAMB and WAEC with ExamTips. Practise past questions, take CBT mock exams, and study exam-focused lessons.",
         },
       ],
 
@@ -301,6 +300,17 @@ export default defineNuxtConfig({
     public: {
       projectName: "ExamTips",
       apiUrl,
+
+      // Firebase Web App configuration
+      firebaseApiKey: process.env.NUXT_PUBLIC_FIREBASE_API_KEY || "",
+      firebaseAuthDomain: process.env.NUXT_PUBLIC_FIREBASE_AUTH_DOMAIN || "",
+      firebaseProjectId: process.env.NUXT_PUBLIC_FIREBASE_PROJECT_ID || "",
+      firebaseStorageBucket: process.env.NUXT_PUBLIC_FIREBASE_STORAGE_BUCKET || "",
+      firebaseMessagingSenderId: process.env.NUXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || "",
+      firebaseAppId: process.env.NUXT_PUBLIC_FIREBASE_APP_ID || "",
+
+      // Firebase Cloud Messaging VAPID public key
+      firebaseVapidKey: process.env.NUXT_PUBLIC_FIREBASE_VAPID_KEY || "",
     },
   },
 

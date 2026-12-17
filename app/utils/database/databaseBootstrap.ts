@@ -25,6 +25,10 @@ const sqliteHeader = new Uint8Array([
 ])
 const dirKey = "cbt:database-dir"
 
+// Change this text whenever you replace the .db files, so every phone
+// copies and patches the new ones. (It also forces a fresh copy once now.)
+const BUNDLE_REVISION = "5"
+
 let cachedDir: string | null = null
 const extractPromises = new Map<BundledDatabase, Promise<void>>()
 
@@ -44,7 +48,7 @@ function stripVerbatimPrefix(path: string): string {
   return path.replace(/^\\\\\?\\/, "")
 }
 
-/* ---------- writable directory (subscribed databases live here) ---------- */
+/* ---------- writable directory (all databases live here) ---------- */
 
 async function isWritable(dir: string): Promise<boolean> {
   try {
@@ -81,7 +85,7 @@ export async function getDatabaseDir(): Promise<string> {
   throw new Error("No writable app directory found on this device.")
 }
 
-/* ---------- Android only: extract ONE bundled database, once ---------- */
+/* ---------- copy one bundled database out of the app package ---------- */
 
 async function readBundled(source: string): Promise<Uint8Array> {
   try {
@@ -93,54 +97,116 @@ async function readBundled(source: string): Promise<Uint8Array> {
   }
 }
 
-async function extractBundledDatabase(name: BundledDatabase): Promise<void> {
+async function copyBundledFile(
+  name: BundledDatabase,
+  destination: string,
+): Promise<void> {
+  if (isMobile()) {
+    // Android: the file is inside the APK, the native helper copies it
+    const installer = (window as any).DbInstaller
+
+    if (!installer) {
+      throw new Error(
+        "The native DbInstaller is missing from this build. Stop the dev run and rebuild the Android app.",
+      )
+    }
+
+    const result: string = installer.copyAsset(`resources/${name}`, destination)
+
+    if (result !== "ok") {
+      throw new Error(`Could not copy bundled "${name}": ${result}`)
+    }
+    return
+  }
+
+  // Desktop: read the file from "resources" and write it to the app folder
+  const source = stripVerbatimPrefix(await resolveResource(`resources/${name}`))
+  const bytes = await readBundled(source)
+  await writeFile(destination, bytes)
+}
+
+/*
+ * Same fix as the website: a WAL-mode database (bytes 18 and 19 equal 2)
+ * cannot be opened read-only. Switch the file to rollback-journal mode.
+ */
+async function makeReadOnlySafe(
+  name: BundledDatabase,
+  path: string,
+): Promise<void> {
+  const bytes = await readFile(path)
+
+  const looksLikeSqlite =
+    bytes.length >= 100 && sqliteHeader.every((value, i) => bytes[i] === value)
+
+  if (!looksLikeSqlite) {
+    await remove(path).catch(() => {})
+    throw new Error(
+      `"${name}" is not a valid SQLite file (${bytes.length} bytes). Check that the file was bundled correctly.`,
+    )
+  }
+
+  // Leftovers from an earlier failed open can make SQLite think the file is damaged
+  for (const suffix of ["-wal", "-shm", "-journal"]) {
+    const extra = `${path}${suffix}`
+    if (await exists(extra)) await remove(extra).catch(() => {})
+  }
+
+  let patched = false
+  if (bytes[18] === 2) { bytes[18] = 1; patched = true }
+  if (bytes[19] === 2) { bytes[19] = 1; patched = true }
+
+  if (patched) {
+    const temp = `${path}.tmp`
+    await writeFile(temp, bytes)
+    await remove(path)
+    await rename(temp, path)
+    console.info(`[database bootstrap] ${name} switched from WAL to rollback journal`)
+  }
+}
+
+async function prepareBundledDatabase(name: BundledDatabase): Promise<void> {
   const t0 = Date.now()
   const dir = await getDatabaseDir()
   const destination = await join(dir, `bundled-${name}`)
   const markerPath = await join(dir, `bundled-${name}.version`)
-  const expected = `${await getVersion()}-4`
+  const expected = `${await getVersion()}-${BUNDLE_REVISION}`
 
   const installed = (await exists(markerPath))
     ? new TextDecoder().decode(await readFile(markerPath)).trim()
     : ""
 
-  // Already extracted for this app version: nothing to do
+  // Already copied and patched for this app version: nothing to do
   if ((await exists(destination)) && installed === expected) return
 
-  const installer = (window as any).DbInstaller
-  console.info(
-    `[database bootstrap] start ${name} native=${!!installer} prep=${Date.now() - t0}ms`,
-  )
+  console.info(`[database bootstrap] preparing ${name}`)
 
-  if (!installer) {
-    throw new Error(
-      "The native DbInstaller is missing from this build. Stop the dev run and rebuild the Android app.",
-    )
+  try {
+    if (await exists(destination)) await remove(destination)
+    await copyBundledFile(name, destination)
+    await makeReadOnlySafe(name, destination)
+
+    // The marker is written last: it only exists after everything succeeded
+    await writeFile(markerPath, new TextEncoder().encode(expected))
+
+    console.info(`[database bootstrap] ${name} ready in ${Date.now() - t0}ms`)
+  } catch (error) {
+    console.error(`[database bootstrap] ${name} failed: ${errorMessage(error)}`)
+    if (await exists(markerPath)) await remove(markerPath).catch(() => {})
+    throw error
   }
-
-  const result: string = installer.copyAsset(`resources/${name}`, destination)
-  console.info(
-    `[database bootstrap] copyAsset ${name} -> ${result} after ${Date.now() - t0}ms`,
-  )
-
-  if (result !== "ok") {
-    throw new Error(`Could not prepare bundled "${name}": ${result}`)
-  }
-
-  await writeFile(markerPath, new TextEncoder().encode(expected))
-  console.info(
-    `[database bootstrap] extracted natively ${name} total=${Date.now() - t0}ms`,
-  )
 }
-function ensureExtracted(name: BundledDatabase): Promise<void> {
+
+function ensureReady(name: BundledDatabase): Promise<void> {
   let promise = extractPromises.get(name)
+
   if (!promise) {
-    promise = extractBundledDatabase(name).catch((error) => {
-      extractPromises.delete(name)
+    promise = prepareBundledDatabase(name).catch((error) => {
+      extractPromises.delete(name) // allow a retry
       throw error
     })
     extractPromises.set(name, promise)
   }
+
   return promise
 }
 
@@ -163,13 +229,32 @@ export async function buildConnectionString(
 export async function getBundledConnectionString(
   name: BundledDatabase,
 ): Promise<string> {
-  if (!isMobile()) {
-    // Desktop: open the file inside "resources" directly, no copy
-    const path = stripVerbatimPrefix(await resolveResource(`resources/${name}`))
-    return `sqlite:${path}?mode=ro`
-  }
-
-  // Android: resources live inside the APK, extract this one file once
-  await ensureExtracted(name)
+  await ensureReady(name)
   return buildConnectionString(`bundled-${name}`, "mode=ro")
+}
+
+import Database from "@tauri-apps/plugin-sql"
+
+export async function debugBundled(name: BundledDatabase) {
+  try {
+    console.info("[debug] folder:", await getDatabaseDir())
+
+    const connection = await getBundledConnectionString(name)
+    console.info("[debug] connection:", connection)
+
+    const db = await Database.load(connection)
+
+    const tables = await db.select<{ name: string }[]>(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
+    )
+
+    for (const table of tables) {
+      const rows = await db.select<{ n: number }[]>(
+        `SELECT COUNT(*) AS n FROM "${table.name}"`,
+      )
+      console.info(`[debug] ${name} → ${table.name}: ${rows[0].n} rows`)
+    }
+  } catch (error) {
+    console.error("[debug] failed:", error)
+  }
 }

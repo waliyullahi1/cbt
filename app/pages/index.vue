@@ -5,7 +5,6 @@
      style="background-image: url('./Image/background.png')"
   >
  <div class="relative flex h-full min-h-0 w-full flex-col bg-white/80 sm:bg-transparent ">
- 
     <!-- Desktop / tablet background image (hidden on phones) -->
     <div
       class="fixed inset-0 -z-10 hidden bg-cover bg-center sm:block"

@@ -1015,23 +1015,62 @@ const fillFromTopics = async ({ subject, topics, wanted, year, picked, usedIds }
 };
 
 // Subscribed: topic-spread questions, borrowing past years if still short
+// Fill from a year with NO topic filter (catches questions that have no topic set)
+const fillWithoutTopic = async ({ subject, wanted, year, picked, usedIds }) => {
+  if (picked.length >= wanted) return;
+
+  const rows =
+    (await getQuestions({
+      subject: subject.id,
+      year,
+      limit: wanted + usedIds.size, // over-fetch, some may be picked already
+    })) ?? [];
+
+  for (const q of shuffleArray(rows)) {
+    if (picked.length >= wanted) break;
+    if (usedIds.has(qid(q))) continue;
+    usedIds.add(qid(q));
+    picked.push(q);
+  }
+};
+
+// Subscribed: selected year first, then borrow from other years until full
 const pickSubscribedQuestions = async (subject, wanted) => {
   const picked = [];
   const usedIds = new Set();
 
-  let topics = subject.topics?.length ? [...subject.topics] : [];
+  const chosenTopics = subject.topics?.length ? [...subject.topics] : [];
+  let topics = chosenTopics;
+
   if (topics.length === 0) {
     const list = await getTopicsBySubject(subject.id);
     topics = list.map((t) => t.topic);
   }
 
-  // Pass 1: selected year
-  await fillFromTopics({ subject, topics, wanted, year: yearOf(subject), picked, usedIds });
+  const year = yearOf(subject); // null means "All Years"
 
-  // Pass 2: still short, so borrow from past years
-  if (picked.length < wanted && yearOf(subject) !== null) {
-    await fillFromTopics({ subject, topics, wanted, year: null, picked, usedIds });
+  // 1) Selected year, spread across topics
+  await fillFromTopics({ subject, topics, wanted, year, picked, usedIds });
+
+  // 2) Selected year, any question (only if the user didn't pick specific topics)
+  if (chosenTopics.length === 0) {
+    await fillWithoutTopic({ subject, wanted, year, picked, usedIds });
   }
+
+  // 3) Still short: borrow from the other years
+  if (picked.length < wanted && year !== null) {
+    await fillFromTopics({ subject, topics, wanted, year: null, picked, usedIds });
+
+    if (chosenTopics.length === 0) {
+      await fillWithoutTopic({ subject, wanted, year: null, picked, usedIds });
+    }
+  }
+
+  console.log("[exam pick]", subject.id, {
+    selectedYear: subject.year,
+    wanted,
+    got: picked.length,
+  });
 
   return picked;
 };
@@ -1070,7 +1109,8 @@ const startExam = async () => {
   try {
     refreshSubscription();
     const subscribed = isSubscribed.value;
-
+  console.log(subscribed);
+  
     appState.value.selectedSubjects = selectedSubjects.value;
 
     appState.value.examSettings = {

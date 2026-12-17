@@ -93,6 +93,26 @@ async function columnExists(
 }
 
 
+// ============================================================
+// HELPER
+// Check whether a table has at least one row
+// ============================================================
+
+async function hasRows(
+  db: SqlDatabase,
+  table: "questions" | "lessons",
+): Promise<boolean> {
+  try {
+    const rows = await db.select<{ n: number }[]>(
+      `SELECT 1 AS n FROM ${table} LIMIT 1`,
+    )
+    return rows.length > 0
+  } catch {
+    return false
+  }
+}
+
+
 export async function migrateExamAnswers(
   db: SqlDatabase
 ): Promise<void> {
@@ -469,6 +489,10 @@ async function initializeQuestionsDatabase(db: any) {
 }
 
 
+// ============================================================
+// STARTER LESSON SEED (optional, not called automatically)
+// ============================================================
+
 type LessonSeedPayload = {
   subjects: Array<{
     id: string
@@ -698,6 +722,7 @@ async function seedStarterLessonData(db: any): Promise<void> {
     throw error
   }
 }
+
 
 // ============================================================
 // LESSON DATABASE
@@ -1124,6 +1149,7 @@ async function openAndInitializeDatabase(
   return databasePromises[name]!
 }
 
+
 // ============================================================
 // OPEN BUNDLED (READ-ONLY) CONTENT DATABASE
 // ============================================================
@@ -1141,6 +1167,11 @@ async function openBundledContentDatabase(
         ? await getBundledConnectionString(name)
         : `sqlite:bundled-${name}?mode=ro`
 
+      console.info("[database] opening bundled copy", {
+        database: name,
+        connectionString,
+      })
+
       const db = (await loadDatabase(connectionString)) as unknown as SqlDatabase
 
       if (name === "questions.db") {
@@ -1153,6 +1184,11 @@ async function openBundledContentDatabase(
           FROM questions
           LIMIT 0
         `)
+
+        const counted = await db.select<{ n: number }[]>(
+          "SELECT COUNT(*) AS n FROM questions",
+        )
+        console.info("[database] bundled questions.db rows:", counted[0]?.n)
       } else {
         await db.select(`
           SELECT
@@ -1164,6 +1200,11 @@ async function openBundledContentDatabase(
         `)
 
         await db.select("SELECT rowid FROM lessons_fts LIMIT 0")
+
+        const counted = await db.select<{ n: number }[]>(
+          "SELECT COUNT(*) AS n FROM subjects",
+        )
+        console.info("[database] bundled lessons.db subjects:", counted[0]?.n)
       }
 
       bundledContentConnections[name] = db
@@ -1191,7 +1232,39 @@ async function openBundledContentDatabase(
 
 
 // ============================================================
-// GET CBT DATABASE
+// CHOOSE THE CONTENT DATABASE (questions / lessons)
+//
+// 1. Not subscribed, or the website is still downloading its copy:
+//    use the bundled read-only database.
+// 2. Subscribed: use the writable database.
+// 3. Tauri only: a new writable database starts EMPTY (nothing is
+//    copied into it any more), so while it has no rows, keep using
+//    the bundled database instead of showing an empty list.
+// ============================================================
+
+async function openContentDatabase(
+  name: ContentDatabaseName,
+  initialize: (db: SqlDatabase) => Promise<void>,
+  table: "questions" | "lessons",
+): Promise<SqlDatabase> {
+  if (!isSoftwareActivated() || (!isTauriApp() && !getIsCopyFinished())) {
+    console.info(`[database] ${name}: using the bundled copy`)
+    return openBundledContentDatabase(name)
+  }
+
+  const writable = await openAndInitializeDatabase(name, initialize)
+
+  if (isTauriApp() && !(await hasRows(writable, table))) {
+    console.info(`[database] ${name}: writable copy is empty, using the bundled copy`)
+    return openBundledContentDatabase(name)
+  }
+
+  return writable
+}
+
+
+// ============================================================
+// GET DATABASES
 // ============================================================
 
 function getInitializedDatabase(name: DatabaseName): Promise<SqlDatabase> {
@@ -1210,19 +1283,20 @@ export function getDB(): Promise<SqlDatabase> {
 }
 
 export function getQuestionsDB(): Promise<SqlDatabase> {
-  if (!isSoftwareActivated() || (!isTauriApp() && !getIsCopyFinished())) {
-    return openBundledContentDatabase("questions.db")
-  }
-  return openAndInitializeDatabase("questions.db", initializeQuestionsDatabase)
+  return openContentDatabase(
+    "questions.db",
+    initializeQuestionsDatabase,
+    "questions",
+  )
 }
 
 export function getLessonsDB(): Promise<SqlDatabase> {
-  if (!isSoftwareActivated() || (!isTauriApp() && !getIsCopyFinished())) {
-    return openBundledContentDatabase("lessons.db")
-  }
-  return openAndInitializeDatabase("lessons.db", initializeLessonsSchema)
+  return openContentDatabase(
+    "lessons.db",
+    initializeLessonsSchema,
+    "lessons",
+  )
 }
-
 
 
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
@@ -1237,6 +1311,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
     )
   })
 }
+
 export async function getDictDB(): Promise<SqlDatabase> {
   console.info("[dictionary] step 1: preparing file")
 
@@ -1300,8 +1375,8 @@ export function initializeDatabases(
     applicationDatabasesPromise = (async () => {
       await coreDatabasesPromise
       await getDictDB()
-      await getQuestionsDB()
       await getLessonsDB()
+      await getQuestionsDB()
     })().catch((error) => {
       applicationDatabasesPromise = null
       throw error
