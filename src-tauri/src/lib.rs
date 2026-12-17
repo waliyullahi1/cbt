@@ -49,7 +49,7 @@ pub fn run() {
         // OPENER
         // ==========================================
         .plugin(tauri_plugin_opener::init())
-
+        .plugin(tauri_plugin_deep_link::init())
         // ==========================================
         // OPERATING SYSTEM
         // ==========================================

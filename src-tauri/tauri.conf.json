@@ -7,6 +7,17 @@
   "plugins": {
     "fs": {
       "requireLiteralLeadingDot": false
+    },
+    "deep-link": {
+      "mobile": [
+        {
+          "scheme": ["https"],
+          "host": "www.app.examtips.abanise.com",
+          "path": ["/"],
+          "pathPrefix": ["/lesson", "/notes", "/news"],
+          "appLink": true
+        }
+      ]
     }
   },
 
