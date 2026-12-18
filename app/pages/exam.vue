@@ -6,6 +6,7 @@ import { isMobileTauri } from "~/utils/isMobileTauri"
 
 const appState = useAppState()
 const { save } = useExamHistory()
+const { lock, unlock } = useBackLock()
 
 // ==========================================
 // SAFE HELPERS
@@ -395,6 +396,9 @@ const submitExam = async () => {
       console.error("Saving exam history failed:", error)
     }
 
+    // The exam is over: Back works again
+    unlock()
+
     showExamReport.value = true
   } catch (error) {
     console.error("Submit failed:", error)
@@ -461,6 +465,27 @@ const blockShortcuts = (event) => {
 const blockEvent = (event) => event.preventDefault()
 
 // ==========================================
+// BACK BUTTON
+// ==========================================
+
+// While the exam runs, Back is blocked completely (see lock()).
+// After the exam, Back closes the report or the question sheet first.
+const onBack = (event) => {
+  if (showExamReport.value) {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    showExamReport.value = false
+    return
+  }
+
+  if (showMobileQuestionList.value) {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    showMobileQuestionList.value = false
+  }
+}
+
+// ==========================================
 // BUILD THE EXAM FROM APP STATE
 // ==========================================
 
@@ -506,6 +531,10 @@ const initExam = () => {
       return
     }
 
+    // Timed exam: Back is disabled. Review mode: Back works normally.
+    if (review) unlock()
+    else lock()
+
     setCurrent(groups[0], 1)
     startQuestionTimer()
     examHeader.value?.start?.()
@@ -524,6 +553,7 @@ onMounted(async () => {
   window.addEventListener("keydown", blockShortcuts)
   document.addEventListener("contextmenu", blockEvent)
   document.addEventListener("dragstart", blockEvent)
+  window.addEventListener("android-back", onBack, { capture: true })
 
   initExam()
 
@@ -537,6 +567,10 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(async () => {
+  // Never leave Back locked after this page closes
+  unlock()
+  window.removeEventListener("android-back", onBack, { capture: true })
+
   window.removeEventListener("keydown", handleKeyboard)
   window.removeEventListener("keydown", blockShortcuts)
   document.removeEventListener("contextmenu", blockEvent)
