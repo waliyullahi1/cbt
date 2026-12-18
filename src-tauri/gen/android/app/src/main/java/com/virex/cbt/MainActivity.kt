@@ -17,6 +17,8 @@ import android.util.Log
 import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -28,6 +30,9 @@ import org.json.JSONObject
 
 class MainActivity : TauriActivity() {
   @Volatile private var appReady = false
+
+  // NEW: true while an exam is running. Back does nothing.
+  @Volatile private var backLocked = false
 
   // Notification tap / web link support
   private var webView: WebView? = null
@@ -60,6 +65,27 @@ class MainActivity : TauriActivity() {
     fun openExternal(url: String) {
       if (url.startsWith("https://")) runOnUiThread { openExternalUrl(url) }
     }
+
+    // NEW: closes the app (the web page calls this after the second Back press at home)
+    @JavascriptInterface
+    fun exitApp() {
+      runOnUiThread { finish() }
+    }
+
+    // NEW: short message at the bottom of the screen
+    @JavascriptInterface
+    fun toast(message: String) {
+      runOnUiThread {
+        Toast.makeText(this@MainActivity, message, Toast.LENGTH_SHORT).show()
+      }
+    }
+
+    // NEW: the web page turns this on when an exam starts and off when it ends
+    @JavascriptInterface
+    fun setBackLocked(locked: Boolean) {
+      backLocked = locked
+      Log.d("BACK", "back locked: $locked")
+    }
   }
 
   // Result of the system "Allow notifications?" dialog
@@ -85,6 +111,33 @@ class MainActivity : TauriActivity() {
 
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+
+    // NEW: the web page decides what Back does. Android never closes the app by itself.
+    onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+      override fun handleOnBackPressed() {
+        // During an exam, Back does nothing
+        if (backLocked) {
+          Toast.makeText(
+            this@MainActivity,
+            "Back is disabled during the exam",
+            Toast.LENGTH_SHORT
+          ).show()
+          return
+        }
+
+        val wv = webView
+        if (wv == null) {
+          finish()
+          return
+        }
+
+        Log.d("BACK", "Back pressed, sending to the web page")
+        wv.evaluateJavascript(
+          "window.dispatchEvent(new CustomEvent('android-back', { cancelable: true }))",
+          null
+        )
+      }
+    })
 
     // Page to open if the app was launched by a notification tap or a web link.
     // Only on a fresh start, so a screen rotation does not repeat it

@@ -519,6 +519,7 @@ const menuOpen = ref(false)
 
 const { unreadTotal, load: loadNotifications } = useNotifications()
 const { refreshOldUser } = usePush()
+
 const refreshNotifications = () => {
   if (document.visibilityState === "visible") loadNotifications()
 }
@@ -784,6 +785,41 @@ const openFromQuery = () => {
 watch(() => route.query.open, openFromQuery)
 
 // ============================================================
+// ANDROID BACK BUTTON
+// ============================================================
+
+let lastBack = 0
+const onAndroidBack = (event: Event) => {
+  // 1. Side menu open: close it
+  if (menuOpen.value) {
+    event.preventDefault()
+    menuOpen.value = false
+    return
+  }
+
+  // 2. Any page open (lesson, questions, results...): go straight home
+  if (appState.value.showSecond) {
+    event.preventDefault()
+    closeBook()
+    return
+  }
+
+  // 3. At home. On the website the back-button plugin does the double press.
+  const bridge = (window as any).AndroidBridge
+  if (!bridge) return
+
+  event.preventDefault()
+
+  if (Date.now() - lastBack < 2000) {
+    bridge.exitApp?.()
+    return
+  }
+
+  lastBack = Date.now()
+  bridge.toast?.("Press back again to exit")
+}
+
+// ============================================================
 // LIFECYCLE
 // ============================================================
 
@@ -793,9 +829,11 @@ onMounted(() => {
   openFromQuery()
   refreshOldUser()
   document.addEventListener("visibilitychange", refreshNotifications)
+  window.addEventListener("android-back", onAndroidBack)
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener("visibilitychange", refreshNotifications)
+  window.removeEventListener("android-back", onAndroidBack)
 })
 </script>
