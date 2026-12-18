@@ -287,12 +287,22 @@
             </p>
            <button
               type="button"
-              class="mt-3 inline-flex min-h-9 w-full max-w-[250px] items-center justify-center gap-1.5 rounded-xl bg-blue-50 px-2.5 py-2 text-xs font-bold text-primary transition hover:bg-blue-100 active:scale-[0.98] sm:mt-4 sm:min-h-11 sm:gap-2 sm:px-3 sm:py-2.5 sm:text-sm"
+              :disabled="loadingSubjectId !== null"
+              :aria-busy="loadingSubjectId === subject.id"
+              class="mt-3 inline-flex min-h-9 w-full max-w-[250px] items-center justify-center gap-1.5 rounded-xl bg-blue-50 px-2.5 py-2 text-xs font-bold text-primary transition hover:bg-blue-100 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100 sm:mt-4 sm:min-h-11 sm:gap-2 sm:px-3 sm:py-2.5 sm:text-sm"
               @click="openSubject(subject)"
             >
-              <span>Start learning</span>
+              <span>
+                {{ loadingSubjectId === subject.id ? 'Opening…' : 'Start learning' }}
+              </span>
 
               <Icon
+                v-if="loadingSubjectId === subject.id"
+                name="lucide:loader-2"
+                class="h-4 w-4 shrink-0 animate-spin sm:h-5 sm:w-5"
+              />
+              <Icon
+                v-else
                 name="lucide:arrow-right"
                 class="h-4 w-4 shrink-0 sm:h-5 sm:w-5"
               />
@@ -500,7 +510,7 @@ const {
   getSubjectProgress,
   getLastReadLessonSlug,
 } = useLessonProgress()
-
+const loadingSubjectId = ref<string | number | null>(null);
 const showAddUser = ref(false);
 const showSubjectModal = ref(false);
 const showStudyPlan = ref(false);
@@ -574,29 +584,38 @@ const openSubjectPicker = async () => {
 const openSubject = async (subject: any) => {
   if (!subject?.slug && !subject?.id) return;
 
-  const subjectSlug = getLessonSubjectId(subject);
-  let lastReadLessonSlug: string | null = null;
+  // block clicks while a subject is already opening
+  if (loadingSubjectId.value !== null) return;
+
+  loadingSubjectId.value = subject.id;
 
   try {
-    loadLessonProgress();
-    const lessonSubject = await platform.lesson.getSubject(subjectSlug);
-    const availableLessons = (lessonSubject?.topics || []).flatMap(
-      (topic: any) => topic.lessons || [],
-    );
+    const subjectSlug = getLessonSubjectId(subject);
+    let lastReadLessonSlug: string | null = null;
 
-    lastReadLessonSlug = getLastReadLessonSlug(
-      subjectSlug,
-      availableLessons,
-    );
-  } catch (error) {
-    console.error("Failed to resolve the last-read lesson:", error);
+    try {
+      loadLessonProgress();
+      const lessonSubject = await platform.lesson.getSubject(subjectSlug);
+      const availableLessons = (lessonSubject?.topics || []).flatMap(
+        (topic: any) => topic.lessons || [],
+      );
+
+      lastReadLessonSlug = getLastReadLessonSlug(
+        subjectSlug,
+        availableLessons,
+      );
+    } catch (error) {
+      console.error("Failed to resolve the last-read lesson:", error);
+    }
+
+    const destination = lastReadLessonSlug
+      ? `/learning/${encodeURIComponent(subjectSlug)}/${encodeURIComponent(lastReadLessonSlug)}`
+      : `/learning/${encodeURIComponent(subjectSlug)}`;
+
+    await navigateTo(destination);
+  } finally {
+    loadingSubjectId.value = null;
   }
-
-  const destination = lastReadLessonSlug
-    ? `/learning/${encodeURIComponent(subjectSlug)}/${encodeURIComponent(lastReadLessonSlug)}`
-    : `/learning/${encodeURIComponent(subjectSlug)}`;
-
-  await navigateTo(destination);
 };
 
 /* =========================================================

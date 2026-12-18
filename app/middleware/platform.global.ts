@@ -8,7 +8,7 @@ export default defineNuxtRouteMiddleware((to) => {
   if (!import.meta.client) return
 
   // Skip on localhost. Add ?forceDownload=1 to a link to test it there.
-  // if (import.meta.dev && !to.query.forceDownload) return
+  if (import.meta.dev && !to.query.forceDownload) return
 
   if (EXEMPT.some(p => to.path === p || to.path.startsWith(p + '/'))) return
 
