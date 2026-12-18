@@ -1,7 +1,34 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount } from "vue";
+import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
 
-const slides = [
+interface Slide {
+  id?: string; // present only for real ads
+  image: string;
+  tag: string;
+  title: string;
+  description: string;
+  link?: string;
+}
+
+/* ---------------------------------------------------
+   DEVICE ID
+   Use the SAME device id you already send as the
+   `x-device-id` header for notifications.
+   Replace this one function with your own helper.
+--------------------------------------------------- */
+function getDeviceId(): string {
+  // e.g. return useDeviceId().value
+  try {
+    return localStorage.getItem("deviceId") || "";
+  } catch {
+    return "";
+  }
+}
+
+/* ---------------------------------------------------
+   DEFAULT SLIDES (always available)
+--------------------------------------------------- */
+const defaultSlides: Slide[] = [
   {
     image: "/images/students-reading.webp",
     tag: "JAMB PREPARATION",
@@ -13,8 +40,7 @@ const slides = [
     image: "/images/th.jfif",
     tag: "WAEC EXAMINATION",
     title: "Master Your WAEC Subjects",
-    description:
-      "Learn smarter with expert lessons and practice tests.",
+    description: "Learn smarter with expert lessons and practice tests.",
   },
   {
     image: "/images/earnmoney.webp",
@@ -25,40 +51,146 @@ const slides = [
   },
 ];
 
+/* ---------------------------------------------------
+   ADS (added only when the server returns good data)
+--------------------------------------------------- */
+const ads = ref<Slide[]>([]);
+
+const slides = computed<Slide[]>(() => [...ads.value, ...defaultSlides]);
+
+const isHttpUrl = (v: unknown): v is string => {
+  if (typeof v !== "string") return false;
+  try {
+    return ["http:", "https:"].includes(new URL(v).protocol);
+  } catch {
+    return false;
+  }
+};
+
+async function loadAds() {
+  const res = await useApiFetch<any>("/api/device/ads", { method: "GET" });
+
+  // error, or server did not say success, or no list -> add nothing
+  if (!res.success || res.data?.success !== true || !Array.isArray(res.data?.data)) {
+    return;
+  }
+
+  const valid: Slide[] = res.data.data
+    .filter((a: any) => a?._id && a?.title && isHttpUrl(a?.image))
+    .map((a: any) => ({
+      id: String(a._id),
+      image: a.image,
+      tag: a.tag || "SPONSORED",
+      title: a.title,
+      description: a.description || "",
+      link: isHttpUrl(a.link) ? a.link : "",
+    }));
+
+  // empty list -> add nothing
+  if (!valid.length) return;
+
+  ads.value = valid;
+  direction.value = "next";
+  currentSlide.value = 0;
+  trackAd(valid[0].id, "view");
+}
+
+/* drop an ad if its image cannot load */
+function onImageError(slide: Slide) {
+  if (!slide.id) return;
+  ads.value = ads.value.filter((a) => a.id !== slide.id);
+}
+
+/* ---------------------------------------------------
+   TRACKING (fire and forget; never shows errors)
+--------------------------------------------------- */
+const seen = new Set<string>();
+
+function trackAd(id: string | undefined, event: "view" | "click") {
+  if (!id) return;
+
+  const deviceId = getDeviceId();
+  if (!deviceId) return;
+
+  if (event === "view") {
+    if (seen.has(id)) return;
+    seen.add(id);
+  }
+
+  useApiFetch(`/api/device/ads/${id}/${event}`, {
+    method: "POST",
+    headers: { "x-device-id": deviceId },
+  });
+}
+
+async function openAd(slide: Slide) {
+  if (!slide.id) return; // default slides are not clickable
+
+  trackAd(slide.id, "click");
+
+  if (!slide.link) return;
+
+  // Tauri app: open in the system browser; web: new tab
+  try {
+    const { isTauri } = await import("@tauri-apps/api/core");
+
+    if (isTauri()) {
+      const { openUrl } = await import("@tauri-apps/plugin-opener");
+      await openUrl(slide.link);
+      return;
+    }
+  } catch {
+    // fall through to the browser
+  }
+
+  window.open(slide.link, "_blank", "noopener,noreferrer");
+}
+
+/* ---------------------------------------------------
+   CAROUSEL STATE
+--------------------------------------------------- */
 const currentSlide = ref(0);
 const isPaused = ref(false);
 const direction = ref<"next" | "prev">("next");
 
 let autoplayTimer: ReturnType<typeof setInterval> | null = null;
 
+// keep the index valid when the slide list shrinks (e.g. a broken ad is removed)
+watch(
+  () => slides.value.length,
+  (length) => {
+    if (currentSlide.value >= length) currentSlide.value = 0;
+  }
+);
+
+const showSlide = (index: number) => {
+  currentSlide.value = index;
+  trackAd(slides.value[index]?.id, "view");
+};
+
 const nextSlide = () => {
   direction.value = "next";
-  currentSlide.value =
-    (currentSlide.value + 1) % slides.length;
+  showSlide((currentSlide.value + 1) % slides.value.length);
 };
 
 const previousSlide = () => {
   direction.value = "prev";
-  currentSlide.value =
-    (currentSlide.value - 1 + slides.length) % slides.length;
+  showSlide(
+    (currentSlide.value - 1 + slides.value.length) % slides.value.length
+  );
 };
 
 const goToSlide = (index: number) => {
   if (index === currentSlide.value) return;
-
-  direction.value =
-    index > currentSlide.value ? "next" : "prev";
-
-  currentSlide.value = index;
+  direction.value = index > currentSlide.value ? "next" : "prev";
+  showSlide(index);
 };
 
 const startAutoplay = () => {
   stopAutoplay();
 
   autoplayTimer = setInterval(() => {
-    if (!isPaused.value) {
-      nextSlide();
-    }
+    if (!isPaused.value) nextSlide();
   }, 6000);
 };
 
@@ -69,30 +201,37 @@ const stopAutoplay = () => {
   }
 };
 
-onMounted(startAutoplay);
+onMounted(() => {
+  startAutoplay();
+  loadAds();
+});
+
 onBeforeUnmount(stopAutoplay);
 </script>
 
 <template>
-<section
-  class="carousel group relative h-[170px] w-full overflow-hidden rounded-xl bg-slate-950 shadow-sm"
-  @mouseenter="isPaused = true"
-  @mouseleave="isPaused = false"
->
+  <section
+    class="carousel group relative h-[170px] w-full overflow-hidden rounded-xl bg-slate-950 shadow-sm"
+    @mouseenter="isPaused = true"
+    @mouseleave="isPaused = false"
+  >
     <!-- SLIDES -->
     <Transition
       :name="direction === 'next' ? 'slide-next' : 'slide-prev'"
       mode="out-in"
     >
       <div
-        :key="currentSlide"
+        :key="slides[currentSlide]?.id || `default-${currentSlide}`"
         class="absolute inset-0 h-full w-full"
+        :class="slides[currentSlide]?.link ? 'cursor-pointer' : ''"
+        @click="openAd(slides[currentSlide])"
       >
         <!-- BACKGROUND IMAGE -->
         <img
           :src="slides[currentSlide].image"
           :alt="slides[currentSlide].title"
           class="absolute inset-0 h-full w-full object-cover object-center"
+          @error="onImageError(slides[currentSlide])"
         />
 
         <!-- DARK OVERLAY -->
@@ -113,14 +252,19 @@ onBeforeUnmount(stopAutoplay);
           >
             <!-- TAG -->
             <div class="mb-2 flex items-center gap-2 sm:mb-4">
-              <span
-                class="h-1 w-5 rounded-full bg-blue-500 sm:w-8"
-              ></span>
+              <span class="h-1 w-5 rounded-full bg-blue-500 sm:w-8"></span>
 
               <span
                 class="text-[8px] font-bold uppercase tracking-[0.12em] text-blue-300 sm:text-xs sm:tracking-[0.2em]"
               >
                 {{ slides[currentSlide].tag }}
+              </span>
+
+              <span
+                v-if="slides[currentSlide].id"
+                class="rounded bg-white/20 px-1.5 py-px text-[8px] font-semibold text-white/80 sm:text-[10px]"
+              >
+                AD
               </span>
             </div>
 
@@ -169,12 +313,9 @@ onBeforeUnmount(stopAutoplay);
         type="button"
         aria-label="Previous slide"
         class="flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white backdrop-blur-md transition hover:bg-white/25 sm:h-9 sm:w-9"
-        @click="previousSlide"
+        @click.stop="previousSlide"
       >
-        <Icon
-          name="lucide:arrow-left"
-          class="h-3 w-3 sm:h-4 sm:w-4"
-        />
+        <Icon name="lucide:arrow-left" class="h-3 w-3 sm:h-4 sm:w-4" />
       </button>
 
       <!-- DOTS -->
@@ -190,7 +331,7 @@ onBeforeUnmount(stopAutoplay);
               ? 'w-4 bg-blue-500 sm:w-6'
               : 'w-1 bg-white/40 hover:bg-white sm:w-1.5'
           "
-          @click="goToSlide(index)"
+          @click.stop="goToSlide(index)"
         ></button>
       </div>
 
@@ -199,12 +340,9 @@ onBeforeUnmount(stopAutoplay);
         type="button"
         aria-label="Next slide"
         class="flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white backdrop-blur-md transition hover:bg-white/25 sm:h-9 sm:w-9"
-        @click="nextSlide"
+        @click.stop="nextSlide"
       >
-        <Icon
-          name="lucide:arrow-right"
-          class="h-3 w-3 sm:h-4 sm:w-4"
-        />
+        <Icon name="lucide:arrow-right" class="h-3 w-3 sm:h-4 sm:w-4" />
       </button>
     </div>
 
@@ -257,8 +395,7 @@ onBeforeUnmount(stopAutoplay);
 
 /* TEXT ANIMATION */
 .carousel-content {
-  animation: content-pop 0.8s
-    cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: content-pop 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
   animation-delay: 0.2s;
 }
 
