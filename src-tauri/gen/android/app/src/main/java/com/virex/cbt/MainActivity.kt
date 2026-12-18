@@ -1,7 +1,6 @@
 package com.virex.cbt
 
 import android.Manifest
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -26,12 +25,13 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.firebase.messaging.FirebaseMessaging
+import me.leolin.shortcutbadger.ShortcutBadger
 import org.json.JSONObject
 
 class MainActivity : TauriActivity() {
   @Volatile private var appReady = false
 
-  // NEW: true while an exam is running. Back does nothing.
+  // true while an exam is running. Back does nothing.
   @Volatile private var backLocked = false
 
   // Notification tap / web link support
@@ -66,13 +66,13 @@ class MainActivity : TauriActivity() {
       if (url.startsWith("https://")) runOnUiThread { openExternalUrl(url) }
     }
 
-    // NEW: closes the app (the web page calls this after the second Back press at home)
+    // Closes the app (the web page calls this after the second Back press at home)
     @JavascriptInterface
     fun exitApp() {
       runOnUiThread { finish() }
     }
 
-    // NEW: short message at the bottom of the screen
+    // Short message at the bottom of the screen
     @JavascriptInterface
     fun toast(message: String) {
       runOnUiThread {
@@ -80,7 +80,7 @@ class MainActivity : TauriActivity() {
       }
     }
 
-    // NEW: the web page turns this on when an exam starts and off when it ends
+    // The web page turns this on when an exam starts and off when it ends
     @JavascriptInterface
     fun setBackLocked(locked: Boolean) {
       backLocked = locked
@@ -112,7 +112,7 @@ class MainActivity : TauriActivity() {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
 
-    // NEW: the web page decides what Back does. Android never closes the app by itself.
+    // The web page decides what Back does. Android never closes the app by itself.
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
       override fun handleOnBackPressed() {
         // During an exam, Back does nothing
@@ -140,8 +140,7 @@ class MainActivity : TauriActivity() {
     })
 
     // Page to open if the app was launched by a notification tap or a web link.
-    // Only on a fresh start, so a screen rotation does not repeat it
-    // (an external link would open the browser a second time).
+    // Only on a fresh start, so a screen rotation does not repeat it.
     if (savedInstanceState == null) {
       pendingUrl = extractPath(intent)
       pendingNid = intent?.getStringExtra("nid")
@@ -165,6 +164,31 @@ class MainActivity : TauriActivity() {
     createNotificationChannel()
     askNotificationPermissionOnce()
     setupPushToken()
+  }
+
+  // App is in the foreground: reset the unread count, clear the tray and the badge
+  override fun onResume() {
+    super.onResume()
+    getSharedPreferences("push", MODE_PRIVATE).edit()
+      .putBoolean("foreground", true)
+      .putInt("unread", 0)
+      .apply()
+
+    val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    nm.cancelAll()
+    try {
+      ShortcutBadger.removeCount(applicationContext)
+    } catch (e: Exception) {
+      Log.w("FCM", "badge clear failed", e)
+    }
+  }
+
+  // App left the foreground: new pushes build up the badge again
+  override fun onPause() {
+    super.onPause()
+    getSharedPreferences("push", MODE_PRIVATE).edit()
+      .putBoolean("foreground", false)
+      .apply()
   }
 
   // App already running: a notification tap or web link arrives here
@@ -192,7 +216,7 @@ class MainActivity : TauriActivity() {
   }
 
   // Path from a notification tap (extra "url") or from a tapped web link.
-  // An external https link is opened in the browser and returns null (nothing to route in the app).
+  // An external https link is opened in the browser and returns null.
   private fun extractPath(i: Intent?): String? {
     if (i == null) return null
     i.getStringExtra("url")?.let {
@@ -220,15 +244,7 @@ class MainActivity : TauriActivity() {
   }
 
   private fun createNotificationChannel() {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-      val channel = NotificationChannel(
-        "examtips-reminders",
-        "ExamTips Reminders",
-        NotificationManager.IMPORTANCE_HIGH
-      ).apply { description = "Study reminders and examination updates" }
-      manager.createNotificationChannel(channel)
-    }
+    createPushChannel(this)
   }
 
   // Shows the system permission dialog only the first time the app opens

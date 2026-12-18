@@ -9,22 +9,31 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
+import android.util.Log
 import android.webkit.JavascriptInterface
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import me.leolin.shortcutbadger.ShortcutBadger
 import java.net.URL
 
-private const val CHANNEL_ID = "examtips-reminders"
+const val PUSH_CHANNEL_ID = "examtips-reminders"
 
-private fun createChannel(context: Context) {
+// Creates the notification channel (safe to call many times)
+fun createPushChannel(context: Context) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "ExamTips Reminders", NotificationManager.IMPORTANCE_HIGH)
-        )
+        val channel = NotificationChannel(
+            PUSH_CHANNEL_ID,
+            "ExamTips Reminders",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Study reminders and examination updates"
+            setShowBadge(true)
+        }
+        manager.createNotificationChannel(channel)
     }
 }
 
@@ -33,17 +42,31 @@ class MyFirebaseService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
         getSharedPreferences("push", Context.MODE_PRIVATE)
             .edit().putString("token", token).apply()
+        try {
+            FirebaseMessaging.getInstance().subscribeToTopic("all")
+        } catch (e: Exception) {
+            Log.w("FCM", "topic failed", e)
+        }
     }
 
-    // Runs when a message arrives while the app is open
+    // Runs for data-only messages, whether the app is open, in the background or closed
     override fun onMessageReceived(message: RemoteMessage) {
-        val title = message.notification?.title ?: message.data["title"] ?: return
-        val body = message.notification?.body ?: message.data["body"] ?: ""
-        val imageUrl = message.notification?.imageUrl?.toString() ?: message.data["image"]
+        val title = message.data["title"] ?: message.notification?.title ?: return
+        val body = message.data["body"] ?: message.notification?.body ?: ""
+        val imageUrl = message.data["image"] ?: message.notification?.imageUrl?.toString()
         val url = message.data["url"]   // in-app path or external https link
         val nid = message.data["nid"]   // saved notification id, reported when tapped
 
-        createChannel(this)
+        val prefs = getSharedPreferences("push", Context.MODE_PRIVATE)
+
+        // App is open: the web side already shows the news, so no tray item or badge
+        if (prefs.getBoolean("foreground", false)) return
+
+        // The count is kept on this phone, so every user gets their own number
+        val unread = prefs.getInt("unread", 0) + 1
+        prefs.edit().putInt("unread", unread).apply()
+
+        createPushChannel(this)
 
         // Tap opens the app and passes the page path and the notification id
         val intent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
@@ -52,19 +75,21 @@ class MyFirebaseService : FirebaseMessagingService() {
             if (!nid.isNullOrEmpty()) putExtra("nid", nid)
         } ?: return
 
-        val id = System.currentTimeMillis().toInt()
+        val id = (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
 
         val pending = PendingIntent.getActivity(
             this, id, intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, PUSH_CHANNEL_ID)
             .setSmallIcon(R.drawable.icon_notifcation) // white-on-transparent icon
             .setColor(ContextCompat.getColor(this, R.color.notification_color))
             .setContentTitle(title)
             .setContentText(body)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setNumber(unread)
+            .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
             .setAutoCancel(true)
             .setContentIntent(pending)
 
@@ -87,6 +112,13 @@ class MyFirebaseService : FirebaseMessagingService() {
 
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.notify(id, builder.build())
+
+        // Number badge on Samsung, Xiaomi, Huawei, Oppo, Tecno, etc.
+        try {
+            ShortcutBadger.applyCount(applicationContext, unread)
+        } catch (e: Exception) {
+            Log.w("FCM", "badge failed", e)
+        }
     }
 
     // Runs on a background thread. Timeouts stop a slow image from blocking the notification.
@@ -107,7 +139,7 @@ class PushBridge(private val activity: Activity) {
     @JavascriptInterface
     fun register() {
         // Create the channel early, before any message arrives
-        createChannel(activity)
+        createPushChannel(activity)
 
         if (Build.VERSION.SDK_INT >= 33) {
             activity.runOnUiThread {

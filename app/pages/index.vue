@@ -518,14 +518,14 @@ const currentUser = computed(() => {
 const menuOpen = ref(false)
 
 const { unreadTotal, load: loadNotifications } = useNotifications()
-const { refreshOldUser } = usePush()
+
 
 const refreshNotifications = () => {
   if (document.visibilityState === "visible") loadNotifications()
 }
 
 const greeting = ref("Hello")
-
+const { refreshOldUser, init } = usePush()
 const updateGreeting = () => {
   const hour = new Date().getHours()
 
@@ -827,6 +827,7 @@ onMounted(() => {
   updateGreeting()
   loadNotifications()
   openFromQuery()
+  init((path) => navigateTo(path))
   refreshOldUser()
   document.addEventListener("visibilitychange", refreshNotifications)
   window.addEventListener("android-back", onAndroidBack)

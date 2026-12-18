@@ -3,6 +3,7 @@ import { toUint8Array } from "~/utils/toUint8Array";
 // Change this whenever old users need to register again
 const PUSH_VERSION = '2'
 const VERSION_KEY = 'push-version'
+const SW_SCOPE = '/push/'
 
 export const usePush = () => {
   const config = useRuntimeConfig()
@@ -33,7 +34,7 @@ export const usePush = () => {
       throw new Error('Permission not granted')
     }
 
-    const reg = await navigator.serviceWorker.register('/push-sw.js', { scope: '/push/' })
+    const reg = await navigator.serviceWorker.register('/push-sw.js', { scope: SW_SCOPE })
     const oldSubscription = await reg.pushManager.getSubscription()
     if (oldSubscription) {
       await oldSubscription.unsubscribe()
@@ -101,5 +102,48 @@ export const usePush = () => {
     }
   }
 
-  return { subscribe, refreshOldUser }
+  // ---- Badge and notification taps (installed PWA only; Tauri uses AndroidBridge) ----
+
+  // Clears the number on the app icon and resets the worker's own count
+  const clearBadge = async () => {
+    if (!import.meta.client || isTauri()) return
+    try {
+      await (navigator as any).clearAppBadge?.()
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration(SW_SCOPE)
+        reg?.active?.postMessage({ type: 'clear-badge' })
+      }
+    } catch (err) {
+      console.warn('Could not clear badge', err)
+    }
+  }
+
+  let tapListenerAdded = false
+
+  // The worker posts { type: 'push-nav', path, nid } when a notification is tapped
+  const listenForTaps = (navigate: (path: string) => void) => {
+    if (!import.meta.client || isTauri() || tapListenerAdded) return
+    if (!('serviceWorker' in navigator)) return
+    tapListenerAdded = true
+
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      if (e.data?.type === 'push-nav' && e.data.path) navigate(e.data.path)
+    })
+
+    // The page is outside the worker's /push/ scope, so start the message queue by hand
+    navigator.serviceWorker.startMessages?.()
+  }
+
+  // Call once from app.vue after startup is ready
+  const init = (navigate: (path: string) => void) => {
+    if (!import.meta.client || isTauri()) return
+
+    clearBadge()
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') clearBadge()
+    })
+    listenForTaps(navigate)
+  }
+
+  return { subscribe, refreshOldUser, init, clearBadge }
 }
