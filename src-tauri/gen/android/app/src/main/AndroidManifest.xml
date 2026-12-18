@@ -37,8 +37,8 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" />
-                <data android:host="examtips.abanise.com" />
-                <data android:host="www.examtips.abanise.com" />
+                <data android:host="app.examtips.abanise.com" />
+                <data android:host="www.app.examtips.abanise.com" />
                 <data android:pathPrefix="/" />
             </intent-filter>
             <!-- DEEP LINK PLUGIN. AUTO-GENERATED. DO NOT REMOVE. -->
