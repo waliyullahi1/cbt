@@ -11,7 +11,7 @@
         class="fixed inset-0 -z-10 hidden bg-cover bg-center sm:block"
         style="background-image: url('/Image/background.png')"
       />
-
+      <NotificationPrompt />
       <UpdateDialog />
 
       <!-- NAVIGATION (desktop / tablet only; phones use the header + tab bar below) -->
@@ -211,7 +211,7 @@
             <div class="hidden min-h-0 w-full flex-1 flex-col sm:flex">
               <!-- ACTIVATION BAR -->
               <section
-                class="flex w-full max-w-full min-w-0 shrink-0 items-center justify-between gap-2 rounded-xl bg-white/35 p-2 shadow-[0_2px_8px_rgba(0,0,0,0.05)] backdrop-blur-[8px] sm:px-5 sm:py-3"
+                class="flex w-full max-w-full min-w-0 shrink-0 items-center justify-between gap-2 -xl  p-2 shadow-[0_2px_8px_rgba(0,0,0,0.05)] backdrop-blur-[8px] "
               >
                 <div class="flex min-w-0 items-center gap-2">
                   <div
@@ -252,37 +252,50 @@
                 class="mt-2 flex min-h-0 w-full max-w-full flex-1 flex-col gap-2 overflow-hidden sm:mt-3 sm:grid sm:grid-cols-1 sm:gap-3 md:grid-cols-2"
               >
                 <!-- FEATURE CARDS -->
-                <div
-                  class="order-2 grid min-h-0 w-full max-w-full min-w-0 grid-cols-2 grid-rows-3 gap-2 sm:gap-3 md:order-1"
-                >
-                  <button
-                    v-for="item in dashboardItems"
-                    :key="item.title"
-                    type="button"
-                    :class="[
-                      'group flex min-h-0 min-w-0 flex-col items-center justify-center overflow-hidden rounded-[0.65rem] p-1.5 text-center transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_8px_18px_rgba(0,0,0,0.1)] sm:rounded-xl sm:p-3',
-                      item.class,
-                    ]"
-                    @click="openBook(item)"
-                  >
-                    <Icon
-                      :name="item.icon"
-                      class="mb-1 h-7 w-7 shrink-0 transition-transform duration-200 group-hover:scale-110 sm:mb-2 sm:h-9 sm:w-9"
-                    />
+                
+<div
+  class="order-2 grid min-h-0 w-full min-w-0 grid-cols-2 gap-3 overflow-y-auto overscroll-contain pb-2 sm:gap-4 md:order-1"
+>
+  <button
+    v-for="item in dashboardItems"
+    :key="item.title"
+    type="button"
+    class="group relative flex min-h-[120px] min-w-0 flex-col items-start justify-between overflow-hidden rounded-2xl border border-slate-200/70 bg-white p-3 text-left shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-blue-200 hover:shadow-lg active:scale-[0.98] dark:border-slate-700 dark:bg-slate-900 sm:min-h-[145px] sm:p-4"
+    @click="openBook(item)"
+  >
+    <!-- Icon -->
+    <div
+      class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#1F319D]/10 text-[#1F319D] transition-transform duration-200 group-hover:scale-110 dark:bg-blue-400/10 dark:text-blue-400 sm:h-12 sm:w-12"
+    >
+      <Icon
+        :name="item.icon"
+        class="h-6 w-6 sm:h-7 sm:w-7"
+      />
+    </div>
 
-                    <h2
-                      class="text-[15px] font-extrabold leading-tight sm:text-sm"
-                    >
-                      {{ item.title }}
-                    </h2>
+    <!-- Text -->
+    <div class="mt-3 min-w-0 w-full">
+      <h2
+        class="truncate text-sm font-bold text-slate-800 dark:text-white sm:text-base"
+      >
+        {{ item.title }}
+      </h2>
 
-                    <p
-                      class="mt-1 line-clamp-2 overflow-hidden text-[10px] font-medium leading-tight opacity-70 sm:text-[11px]"
-                    >
-                      {{ item.description }}
-                    </p>
-                  </button>
-                </div>
+      <p
+        class="mt-1 line-clamp-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400 sm:text-xs"
+      >
+        {{ item.description }}
+      </p>
+    </div>
+
+    <!-- Arrow -->
+    <Icon
+      name="lucide:arrow-up-right"
+      class="absolute right-3 top-3 h-4 w-4 text-slate-300 transition-all duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[#1F319D] dark:text-slate-600"
+    />
+  </button>
+</div>
+
 
                 <!-- CAROUSEL -->
                 <div

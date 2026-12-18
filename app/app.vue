@@ -55,13 +55,11 @@
       <NuxtPage />
       
     </NuxtLayout>
-   <div v-if=" !auth.isLoggedIn.value && !startupError" class="fixed bottom-0 left-0 right-0 z-50">
-      <NotificationPrompt />
-    </div>
+
 
   
     
-    <NotificationPrompt />
+    
    
   </div>
  </div>
