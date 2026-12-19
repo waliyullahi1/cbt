@@ -253,6 +253,7 @@
               >
                 <!-- FEATURE CARDS -->
                 
+<!-- FEATURE CARDS -->
 <div
   class="order-2 grid min-h-0 w-full min-w-0 grid-cols-2 gap-3 overflow-y-auto overscroll-contain pb-2 sm:gap-2 md:order-1"
 >
@@ -260,30 +261,32 @@
     v-for="item in dashboardItems"
     :key="item.title"
     type="button"
-    class="group relative flex min-h-[30px] min-w-0 flex-col items-start justify-between overflow-hidden rounded-sm border border-slate-200/70 bg-white p-3 text-left shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-blue-200 hover:shadow-lg active:scale-[0.98] dark:border-slate-700 dark:bg-slate-900 sm:min-h-[120px] sm:p-4"
+    :class="[
+      'group relative flex min-h-[30px] min-w-0 flex-col items-start justify-between overflow-hidden rounded-xl border p-3 text-left shadow-sm transition-all duration-200 hover:-translate-y-1 hover:shadow-lg active:scale-[0.98] sm:min-h-[120px] sm:p-4',
+      item.soft,
+    ]"
     @click="openBook(item)"
   >
     <!-- Icon -->
     <div
-      class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#1F319D]/10 text-[#1F319D] transition-transform duration-200 group-hover:scale-110 dark:bg-blue-400/10 dark:text-blue-400 sm:h-12 sm:w-12"
+      :class="[
+        'flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-transform duration-200 group-hover:scale-110 sm:h-12 sm:w-12',
+        item.circle,
+      ]"
     >
       <Icon
         :name="item.icon"
-        class="h-5 w-5 sm:h-7 sm:w-7"
+        :class="['h-5 w-5 sm:h-7 sm:w-7', item.iconColor]"
       />
     </div>
 
     <!-- Text -->
-    <div class=" mt-2 min-w-0 w-full">
-      <h2
-        class="truncate text-sm font-bold text-slate-800 dark:text-white sm:text-base"
-      >
+    <div class="mt-2 w-full min-w-0">
+      <h2 class="truncate text-sm font-bold text-[#0A2A66] sm:text-base">
         {{ item.title }}
       </h2>
 
-      <p
-        class="mt-1 line-clamp-2 sm:hidden flex text-[11px] leading-relaxed text-slate-500 dark:text-slate-400 sm:text-xs"
-      >
+      <p class="mt-1 line-clamp-2 text-[11px] leading-relaxed text-[#5B6E8F] sm:text-xs">
         {{ item.description }}
       </p>
     </div>
@@ -291,11 +294,13 @@
     <!-- Arrow -->
     <Icon
       name="lucide:arrow-up-right"
-      class="absolute right-3 top-3 h-4 w-4 text-slate-300 transition-all duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[#1F319D] dark:text-slate-600"
+      :class="[
+        'absolute right-3 top-3 h-4 w-4 opacity-60 transition-all duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:opacity-100',
+        item.iconColor,
+      ]"
     />
   </button>
 </div>
-
 
                 <!-- CAROUSEL -->
                 <div
@@ -547,6 +552,7 @@ const dashboardItems = [
     class: "bg-indigo-100 text-indigo-900",
     circle: "bg-[#DCE9FF]",
     iconColor: "text-[#1A66F5]",
+    soft: "bg-[#F3F8FF] border-[#DCE9FF] hover:border-[#1A66F5]/40",
     route: "/practice/utme",
     component: "UTME",
   },
@@ -558,6 +564,7 @@ const dashboardItems = [
     class: "bg-blue-100 text-blue-900",
     circle: "bg-[#E6E1FA]",
     iconColor: "text-[#3B2BB8]",
+    soft: "bg-[#F6F4FD] border-[#E6E1FA] hover:border-[#3B2BB8]/40",
     route: "/classroom",
     component: "CLASS",
   },
@@ -569,6 +576,7 @@ const dashboardItems = [
     class: "bg-pink-100 text-pink-900",
     circle: "bg-[#FBD9CF]",
     iconColor: "text-[#D9391E]",
+    soft: "bg-[#FEF4F0] border-[#FBD9CF] hover:border-[#D9391E]/40",
     route: "/dictionary",
     component: "DICTIONARY",
   },
@@ -580,6 +588,7 @@ const dashboardItems = [
     class: "bg-indigo-100 text-indigo-900",
     circle: "bg-[#DCE9FF]",
     iconColor: "text-[#1A66F5]",
+    soft: "bg-[#F3F8FF] border-[#DCE9FF] hover:border-[#1A66F5]/40",
     route: "/results-history",
     component: "RESULTS",
   },
@@ -591,6 +600,7 @@ const dashboardItems = [
     class: "bg-purple-100 text-purple-900",
     circle: "bg-[#E6E1FA]",
     iconColor: "text-[#3B2BB8]",
+    soft: "bg-[#F6F4FD] border-[#E6E1FA] hover:border-[#3B2BB8]/40",
     route: "/marketplace",
     component: "QuestionSearch",
   },
@@ -602,6 +612,7 @@ const dashboardItems = [
     class: "bg-pink-100 text-pink-900",
     circle: "bg-[#FBD9CF]",
     iconColor: "text-[#D9391E]",
+    soft: "bg-[#FEF4F0] border-[#FBD9CF] hover:border-[#D9391E]/40",
     route: "/leaderboard",
     component: "LEADERBOARD",
   },
@@ -613,6 +624,7 @@ const dashboardItems = [
     class: "bg-purple-100 text-purple-900",
     circle: "bg-[#EDE9FE]",
     iconColor: "text-[#7C3AED]",
+    soft: "bg-[#F8F6FF] border-[#EDE9FE] hover:border-[#7C3AED]/40",
     route: "/practice/utme",
     component: "ExamRuiz",
   },
@@ -624,6 +636,7 @@ const dashboardItems = [
     class: "bg-pink-100 text-pink-900",
     circle: "bg-[#FCE7F3]",
     iconColor: "text-[#DB2777]",
+    soft: "bg-[#FEF4FA] border-[#FCE7F3] hover:border-[#DB2777]/40",
     route: "/teacher-market",
     component: "TEACHERMARKETPLACE",
   },

@@ -199,7 +199,7 @@
   </div>
 
   <!-- SUBJECTS -->
-  <section v-else class="mx-auto w-full max-w-5xl">
+  <section v-else class="mx-auto w-full  max-w-5xl sm:max-w-full sm:w-full">
 
     <!-- SECTION HEADING -->
     <div class="mb-3 sm:mb-4">
