@@ -3,15 +3,17 @@
   "type": "module",
   "private": true,
   "scripts": {
+    "db:version": "node scripts/db-version.mjs",
+    "predev": "node scripts/db-version.mjs",
     "dev": "nuxt dev --host 0.0.0.0",
-    "build": "nuxt build",
-    "generate": "nuxt generate",
+    "build": "node scripts/db-version.mjs && nuxt build",
+    "generate": "node scripts/db-version.mjs && nuxt generate",
     "tauri": "tauri",
     "android:init": "tauri android init",
     "android:ports": "adb reverse tcp:3000 tcp:3000",
     "android:dev": "npm run android:ports && tauri android dev",
-    "android:apk": "tauri android build --apk",
-    "android:aab": "tauri android build --aab"
+    "android:apk": "npm run db:version && tauri android build --apk",
+    "android:aab": "npm run db:version && tauri android build --aab"
   },
   "dependencies": {
     "@fontsource/roboto": "^5.3.0",
@@ -50,6 +52,7 @@
     "dompurify": "^3.4.13",
     "firebase": "^13.5.1",
     "highlight.js": "^11.12.0",
+    "idb-keyval": "^6.2.1",
     "katex": "^0.18.4",
     "ketcher-react": "^3.17.2",
     "marked": "^18.0.10",
