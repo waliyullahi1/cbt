@@ -1,10 +1,15 @@
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm'
+import { get, set } from 'idb-keyval'
 
 type Msg =
   | { id: number; type: 'exists'; name: string }
   | { id: number; type: 'install'; name: string; bytes: ArrayBuffer; replace: boolean }
+  | { id: number; type: 'sync-bundled'; name: string }
   | { id: number; type: 'select'; name: string; sql: string; params?: unknown[] }
   | { id: number; type: 'execute'; name: string; sql: string; params?: unknown[] }
+
+type RemoteDb = { file: string; size?: number; version: string }
+type StoredDb = { version: string; bytes: Uint8Array }
 
 let pool: any = null
 let poolPromise: Promise<any> | null = null
@@ -70,6 +75,85 @@ function hasFile(p: any, name: string): boolean {
   )
 }
 
+// ==================================================
+// VERSIONED DOWNLOADS (for the in-memory "bundled-" databases)
+// ==================================================
+
+// "questions.db" -> "questions" (the key used in db-version.json)
+const versionKey = (file: string) => file.replace(/\.db$/, '')
+
+// Latest versions from the server. Returns null when offline.
+async function fetchRemoteVersions(): Promise<Record<string, RemoteDb> | null> {
+  try {
+    const response = await fetch(`/db/db-version.json?t=${Date.now()}`, {
+      cache: 'no-store',
+    })
+
+    if (!response.ok) return null
+
+    return (await response.json()) as Record<string, RemoteDb>
+  } catch {
+    return null
+  }
+}
+
+async function downloadBytes(url: string, expectedSize?: number) {
+  const response = await fetch(url, { cache: 'no-store' })
+
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status} while downloading ${url}`)
+  }
+
+  const bytes = new Uint8Array(await response.arrayBuffer())
+
+  if (bytes.byteLength === 0) {
+    throw new Error(`${url} is empty.`)
+  }
+
+  // Never accept a broken download
+  if (expectedSize && bytes.byteLength !== expectedSize) {
+    throw new Error(`${url} download is incomplete.`)
+  }
+
+  return bytes
+}
+
+// Returns the current bytes for a database, downloading only when the
+// stored copy is missing or its version differs from the server.
+async function getBundledBytes(database: string) {
+  const key = versionKey(database)
+  const remoteVersions = await fetchRemoteVersions()
+  const remote = remoteVersions?.[key] ?? null
+  const stored = await get<StoredDb>(`db:${key}`)
+
+  // Stored copy is current, or we are offline: use it
+  if (stored && (!remote || stored.version === remote.version)) {
+    return { bytes: stored.bytes, updated: false }
+  }
+
+  try {
+    const bytes = await downloadBytes(
+      remote ? `/db/${remote.file}?v=${remote.version}` : `/db/${database}`,
+      remote?.size,
+    )
+
+    await set(`db:${key}`, {
+      version: remote?.version ?? 'unversioned',
+      bytes,
+    } satisfies StoredDb)
+
+    return { bytes, updated: true }
+  } catch (error) {
+    // Keep the old database if the new download fails
+    if (stored) return { bytes: stored.bytes, updated: false }
+    throw error
+  }
+}
+
+// ==================================================
+// OPEN DATABASES
+// ==================================================
+
 async function open(name: string) {
   const filename = normalizeName(name)
 
@@ -91,15 +175,10 @@ async function open(name: string) {
 
 async function openBundledDatabase(filename: string) {
   const database = filename.slice('bundled-'.length)
-  const response = await fetch(`/db/${database}`)
+  const { bytes: stored } = await getBundledBytes(database)
 
-  if (!response.ok) {
-    throw new Error(
-      `Could not load bundled ${database}: HTTP ${response.status}.`,
-    )
-  }
-
-  const bytes = new Uint8Array(await response.arrayBuffer())
+  // Work on a copy so the stored database stays untouched
+  const bytes = new Uint8Array(stored)
 
   // Force rollback-journal mode so a read-only in-memory copy can open
   if (bytes[18] === 2) bytes[18] = 1
@@ -136,6 +215,7 @@ async function openBundledDatabase(filename: string) {
     }
   }
 }
+
 function closeConnection(name: string) {
   const filename = normalizeName(name)
   const db = connections.get(filename)
@@ -145,6 +225,10 @@ function closeConnection(name: string) {
     connections.delete(filename)
   }
 }
+
+// ==================================================
+// MESSAGE HANDLER
+// ==================================================
 
 async function handleMessage(msg: Msg) {
   let result: unknown
@@ -166,6 +250,19 @@ async function handleMessage(msg: Msg) {
       )
 
       result = { installed: true }
+    }
+  } else if (msg.type === 'sync-bundled') {
+    // Only refresh databases that are currently open. Others are checked
+    // for a new version automatically the next time they are opened.
+    const connectionName = `bundled-${normalizeName(msg.name)}`
+
+    if (!connections.has(connectionName)) {
+      result = { updated: false }
+    } else {
+      const { updated } = await getBundledBytes(msg.name)
+
+      if (updated) closeConnection(connectionName) // reopens with the new data
+      result = { updated }
     }
   } else {
     const db = await open(msg.name)

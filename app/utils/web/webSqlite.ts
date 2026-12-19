@@ -1,6 +1,3 @@
-
-import type { Worker as WorkerType } from 'worker'
-
 // ==================================================
 // TYPES
 // ==================================================
@@ -31,6 +28,12 @@ type WorkerResponse = {
   error?: string
 }
 
+type RemoteDb = {
+  file: string
+  size?: number
+  version: string
+}
+
 type DatabaseMessage =
   | {
       type: 'exists'
@@ -41,6 +44,10 @@ type DatabaseMessage =
       name: string
       bytes: ArrayBuffer
       replace: boolean
+    }
+  | {
+      type: 'sync-bundled'
+      name: string
     }
   | {
       type: 'select'
@@ -219,13 +226,15 @@ export function openWebDatabase(
 // BUNDLED DATABASE INSTALLATION
 // ==================================================
 
-const VERSION_KEY = 'examtips-db-version'
-
+// Add a new database here (and in scripts/db-version.mjs)
 const BUNDLED_DATABASES = [
   'questions.db',
   'lessons.db',
   'dictionary.db',
 ] as const
+
+// Per-database versions installed on this device: { "questions.db": "a3f9c21b7e04" }
+const VERSIONS_KEY = 'examtips-db-versions'
 
 let installationPromise: Promise<void> | null = null
 
@@ -233,22 +242,25 @@ let installationPromise: Promise<void> | null = null
 // STORAGE HELPERS
 // ==================================================
 
-function readDatabaseVersion(): string | null {
+function readInstalledVersions(): Record<string, string> {
   try {
-    return localStorage.getItem(VERSION_KEY)
+    const raw = localStorage.getItem(VERSIONS_KEY)
+    return raw ? JSON.parse(raw) : {}
   } catch (error) {
     console.warn(
-      'Could not read database version:',
+      'Could not read database versions:',
       error,
     )
 
-    return null
+    return {}
   }
 }
 
-function saveDatabaseVersion(version: string): void {
+function saveInstalledVersion(name: string, version: string): void {
   try {
-    localStorage.setItem(VERSION_KEY, version)
+    const versions = readInstalledVersions()
+    versions[name] = version
+    localStorage.setItem(VERSIONS_KEY, JSON.stringify(versions))
   } catch (error) {
     console.warn(
       'Could not save database version:',
@@ -257,16 +269,27 @@ function saveDatabaseVersion(version: string): void {
   }
 }
 
-function isBrowserOnline(): boolean {
-  return typeof navigator !== 'undefined'
-    ? navigator.onLine
-    : false
+// Latest database versions from the server. Returns null when offline.
+async function fetchRemoteVersions(): Promise<Record<string, RemoteDb> | null> {
+  try {
+    const response = await fetch(
+      `/db/db-version.json?t=${Date.now()}`,
+      { cache: 'no-store' },
+    )
+
+    if (!response.ok) return null
+
+    return (await response.json()) as Record<string, RemoteDb>
+  } catch {
+    return null
+  }
 }
 
 // ==================================================
 // INSTALL DATABASES
 // ==================================================
 
+// appVersion is only a fallback version when db-version.json cannot be read.
 export function installWebDatabases(
   appVersion: string,
 ): Promise<void> {
@@ -294,17 +317,18 @@ export function installWebDatabases(
 async function installDatabases(
   appVersion: string,
 ): Promise<void> {
-  const previousVersion = readDatabaseVersion()
-
-  const refresh = previousVersion !== appVersion
-
-  let allUpdated = true
+  const remoteVersions = await fetchRemoteVersions()
+  const installedVersions = readInstalledVersions()
 
   for (const name of BUNDLED_DATABASES) {
+    const key = name.replace(/\.db$/, '')
+    const remote = remoteVersions?.[key] ?? null
+    const targetVersion = remote?.version ?? appVersion
+
     console.info(`[ExamTips DB] Checking ${name}`)
 
     // ----------------------------------------------
-    // 1. Check whether database exists in OPFS
+    // 1. Is it already installed, and is it current?
     // ----------------------------------------------
 
     const installed = await send<boolean>({
@@ -312,36 +336,32 @@ async function installDatabases(
       name,
     })
 
-    // ----------------------------------------------
-    // 2. Reuse existing database when appropriate
-    // ----------------------------------------------
+    const upToDate =
+      installed && installedVersions[name] === targetVersion
 
-    if (installed && (!refresh || !isBrowserOnline())) {
+    // Reuse when current, or when the version file cannot be reached (offline)
+    if (installed && (upToDate || !remoteVersions)) {
       console.info(
         `[ExamTips DB] Reusing existing ${name}`,
       )
-
-      if (refresh) {
-        allUpdated = false
-      }
 
       continue
     }
 
     // ----------------------------------------------
-    // 3. Download database
+    // 2. Download the new version
     // ----------------------------------------------
 
     try {
       console.info(
-        `[ExamTips DB] Downloading ${name}`,
+        `[ExamTips DB] Downloading ${name} (${targetVersion})`,
       )
 
       const response = await fetch(
-        `/db/${name}`,
+        `/db/${name}?v=${targetVersion}`,
         {
           method: 'GET',
-          cache: 'no-cache',
+          cache: 'no-store',
         },
       )
 
@@ -354,9 +374,12 @@ async function installDatabases(
       const bytes = await response.arrayBuffer()
 
       if (bytes.byteLength === 0) {
-        throw new Error(
-          `${name} is empty.`,
-        )
+        throw new Error(`${name} is empty.`)
+      }
+
+      // Never replace a good database with a broken download
+      if (remote?.size && bytes.byteLength !== remote.size) {
+        throw new Error(`${name} download is incomplete.`)
       }
 
       console.info(
@@ -366,7 +389,7 @@ async function installDatabases(
       )
 
       // --------------------------------------------
-      // 4. Install database into OPFS
+      // 3. Install into OPFS (replaces the old copy)
       // --------------------------------------------
 
       await send<{ installed: boolean }>(
@@ -379,10 +402,12 @@ async function installDatabases(
         [bytes],
       )
 
+      // Save the version only after this database installed successfully
+      saveInstalledVersion(name, targetVersion)
+
       console.info(
         `[ExamTips DB] Installed ${name}`,
       )
-
     } catch (error) {
       console.error(
         `[ExamTips DB] Failed to install ${name}`,
@@ -394,8 +419,6 @@ async function installDatabases(
         console.warn(
           `[ExamTips DB] Keeping existing ${name}`,
         )
-
-        allUpdated = false
 
         continue
       }
@@ -411,23 +434,7 @@ async function installDatabases(
   }
 
   // ----------------------------------------------
-  // 5. Save version only after successful updates
-  // ----------------------------------------------
-
-  if (allUpdated) {
-    saveDatabaseVersion(appVersion)
-
-    console.info(
-      `[ExamTips DB] All databases are ready. Version: ${appVersion}`,
-    )
-  } else {
-    console.warn(
-      '[ExamTips DB] Some databases are still on an older version.',
-    )
-  }
-
-  // ----------------------------------------------
-  // 6. Request persistent browser storage
+  // 4. Request persistent browser storage
   // ----------------------------------------------
 
   try {
@@ -444,6 +451,34 @@ async function installDatabases(
       '[ExamTips DB] Storage persistence request failed:',
       error,
     )
+  }
+}
+
+// ==================================================
+// REFRESH DATABASES WHILE THE APP IS OPEN
+// ==================================================
+
+// Call this when the app returns to the foreground. It installs new
+// versions of the OPFS copies and refreshes any open "bundled-" databases.
+export async function refreshWebDatabases(
+  appVersion = 'unversioned',
+): Promise<void> {
+  if (isTauriApp()) return
+
+  await installDatabases(appVersion)
+
+  for (const name of BUNDLED_DATABASES) {
+    try {
+      await send<{ updated: boolean }>({
+        type: 'sync-bundled',
+        name,
+      })
+    } catch (error) {
+      console.warn(
+        `[ExamTips DB] Could not refresh bundled ${name}:`,
+        error,
+      )
+    }
   }
 }
 

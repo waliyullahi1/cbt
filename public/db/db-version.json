@@ -1,0 +1,17 @@
+{
+  "questions": {
+    "file": "questions.db",
+    "size": 34103296,
+    "version": "c5ec1f2d52fd"
+  },
+  "lessons": {
+    "file": "lessons.db",
+    "size": 26112000,
+    "version": "dac9398317b2"
+  },
+  "dictionary": {
+    "file": "dictionary.db",
+    "size": 32243712,
+    "version": "de50f57bc8d4"
+  }
+}
