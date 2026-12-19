@@ -639,7 +639,21 @@ const tileClass = (question, index) => {
     ? "bg-blue-100 text-[#0B2F6B]"
     : "bg-slate-100 text-slate-600 hover:bg-slate-200"
 }
-
+// Passage text for the current question (handles the different field names)
+const currentPassage = computed(() => {
+  const q = currentQuestion.value
+  if (!q) return ""
+  return (
+    q.passage_html ||
+    q.passageHtml ||
+    q.passage ||
+    q.passageText ||
+    q.passage_text ||
+    q.metadata?.passageHtml ||
+    q.metadata?.passage ||
+    ""
+  )
+})
 const getQuestionClass = (question) => {
   if (!Submitted.value) return ""
 
@@ -890,6 +904,14 @@ const getQuestionClass = (question) => {
                 v-html="safeRender(currentQuestion.section)"
               ></div>
 
+
+                <!-- passage / paragraph -->
+                <div
+                  v-if="currentPassage"
+                  class="question-passage"
+                  v-html="safeRender(currentPassage)"
+                ></div>
+
               <div
                 class="question-content"
                 v-html="
@@ -900,7 +922,7 @@ const getQuestionClass = (question) => {
                   )
                 "
               ></div>
-
+          
               <!-- OPTIONS -->
               <div class="mt-4 flex flex-col gap-2">
                 <label
@@ -1237,7 +1259,22 @@ button {
 .question-content :deep(i) {
   font-style: italic;
 }
-
+.question-passage {
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 12px 10px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1.5px solid #dbeafe;
+  color: #0b2f6b;
+  font-size: 15px;
+  line-height: 1.7;
+  white-space: pre-line;      /* keeps the \n\n paragraph breaks */
+  overflow-wrap: anywhere;
+}
+@media (min-width: 640px) {
+  .question-passage { font-size: 16px; padding: 14px; }
+}
 .question-section :deep(h1),
 .question-section :deep(h2),
 .question-section :deep(h3),

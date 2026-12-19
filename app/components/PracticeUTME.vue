@@ -580,7 +580,8 @@ import {
   normalizeSubjectId,
 } from "~/utils/subjectMeta";
 
-const { getQuestions, getTopicsBySubject, loadSubjects } = useQuestionSearch();
+const { getQuestions, getPassageSets, getTopicsBySubject, loadSubjects } =
+  useQuestionSearch();
 
 /*
 |--------------------------------------------------------------------------
@@ -594,13 +595,49 @@ const available = ref([]);
 
 /*
 |--------------------------------------------------------------------------
-| Subscription
+| Exam year rules (change these numbers when a new year is added)
 |--------------------------------------------------------------------------
-| Works whether isSoftwareActivated is a ref or a plain function.
-| `isSubscribed` is a reactive flag for the template (lock badge).
+| English Language uses ENGLISH_YEAR, every other subject uses OTHER_YEAR.
+| - This is the year that is selected when a subject is added.
+| - Free users are always held to this year (they never get "All Years").
+| - Subscribers can still pick any year or "All Years" from the dropdown.
 |--------------------------------------------------------------------------
 */
 
+const ENGLISH_YEAR = 2027;
+const OTHER_YEAR = 2026;
+
+/*
+|--------------------------------------------------------------------------
+| English passage settings (change these numbers to tune the exam)
+|--------------------------------------------------------------------------
+| Each English exam gets exactly ONE reading passage and ONE gap-fill
+| (cloze) passage. Every question of a chosen passage is included, so the
+| passage always shows with all its questions.
+|--------------------------------------------------------------------------
+*/
+
+const COMPREHENSION_PASSAGES = [1, 1]; // min, max reading passages
+const CLOZE_PASSAGES = [1, 1]; // min, max fill-the-gap passages
+const PASSAGE_SHARE = 0.8; // passages use at most 80% of the questions
+
+// true  = if the student picks ONLY passage topics, keep adding passages
+//         until the exam is full
+// false = never add more than the numbers above
+const FILL_WITH_MORE_PASSAGES = false;
+
+const COMPREHENSION_TOPIC = "Comprehension";
+const CLOZE_TOPIC = "Cloze Passage (Gap Filling)";
+const PASSAGE_TOPICS = [COMPREHENSION_TOPIC, CLOZE_TOPIC];
+
+const isEnglish = (subject) =>
+  normalizeSubjectId(subject.id) === "english-language";
+
+/*
+|--------------------------------------------------------------------------
+| Subscription
+|--------------------------------------------------------------------------
+*/
 
 // Opens the same page as the "Activate account" button on the index page
 const goToActivation = () => {
@@ -754,6 +791,18 @@ const getSubjectDetails = (subject) => {
   return subjectsdetails.find((item) => item.id === subject.id);
 };
 
+// The year a subject starts with: English 2027, everything else 2026.
+// If that year is not in the subject's year list, use its latest year.
+const defaultYearFor = (subject) => {
+  const years = getSubjectDetails(subject)?.years || [];
+  const wanted = isEnglish(subject) ? ENGLISH_YEAR : OTHER_YEAR;
+
+  const match = years.find((year) => String(year) === String(wanted));
+  if (match !== undefined) return match;
+
+  return years.at(-1) ?? "all";
+};
+
 /*
 |--------------------------------------------------------------------------
 | Filtered Subjects
@@ -830,11 +879,9 @@ const getTopicLabel = (subject) => {
 */
 
 const createSubject = (subject) => {
-  const details = getSubjectDetails(subject);
-
   return {
     ...subject,
-    year: details?.years?.at(-1) ?? "all",
+    year: defaultYearFor(subject),
     topics: [],
     questions: getDefaultQuestions(subject.id),
     questionOptions: [...QUESTION_OPTIONS],
@@ -884,7 +931,9 @@ const openTopicModal = async (subject) => {
   refreshSubscription();
 
   if (!isSubscribed.value) {
-    openSubscribePrompt("Choosing topics is a subscriber feature. Subscribe to practice the topics you want.");
+    openSubscribePrompt(
+      "Choosing topics is a subscriber feature. Subscribe to practice the topics you want."
+    );
     return;
   }
 
@@ -965,6 +1014,11 @@ function shuffleQuestionOptions(question) {
 |--------------------------------------------------------------------------
 | Question Picking Helpers
 |--------------------------------------------------------------------------
+| The pickers return "units": an array of arrays.
+|   - a normal question is a unit of 1:        [q]
+|   - a passage with its questions is a unit:  [q1, q2, q3, q4, q5]
+| Units are shuffled as a whole, so passage questions always stay together.
+|--------------------------------------------------------------------------
 */
 
 const qid = (q) => String(q.id ?? q._id);
@@ -972,16 +1026,137 @@ const qid = (q) => String(q.id ?? q._id);
 const randomBetween = (min, max) =>
   Math.floor(Math.random() * (max - min + 1)) + min;
 
+const toUnits = (questions) => questions.map((question) => [question]);
+
+const unitsSize = (units) => units.reduce((sum, unit) => sum + unit.length, 0);
+
 // "all" or empty = no year filter
 const yearOf = (subject) =>
   subject.year && subject.year !== "all" ? subject.year : null;
 
-// Free users can never get past years: "all" becomes the latest year
-const freeYearOf = (subject) =>
-  yearOf(subject) ?? getSubjectDetails(subject)?.years?.at(-1) ?? null;
+// English with a chosen year: use ONLY that year's questions, never borrow
+const strictYear = (subject) => isEnglish(subject) && yearOf(subject) !== null;
+
+// Free users can never get past years: "all" becomes the subject's year
+// (English 2027, other subjects 2026)
+const freeYearOf = (subject) => {
+  const year = yearOf(subject);
+  if (year !== null) return year;
+
+  const fallback = defaultYearFor(subject);
+  return fallback === "all" ? null : fallback;
+};
+
+// ---------- passage sets (English only) ----------
+
+// No topics chosen = every topic is wanted
+const wantsTopic = (subject, topic) =>
+  !subject.topics?.length || subject.topics.includes(topic);
+
+// The student chose topics, and every one of them is a passage topic
+const onlyPassageTopics = (subject) =>
+  !!subject.topics?.length &&
+  subject.topics.every((topic) => PASSAGE_TOPICS.includes(topic));
+
+const pickPassageUnits = async ({ subject, wanted, year, borrowYears }) => {
+  const fillAll = onlyPassageTopics(subject);
+  const budget = fillAll ? wanted : Math.floor(wanted * PASSAGE_SHARE);
+
+  const units = [];
+  const usedPassages = [];
+  let used = 0;
+
+  const jobs = [];
+
+  if (wantsTopic(subject, COMPREHENSION_TOPIC)) {
+    jobs.push({
+      type: "comprehension",
+      count: randomBetween(...COMPREHENSION_PASSAGES),
+      minQuestions: 3,
+    });
+  }
+
+  if (wantsTopic(subject, CLOZE_TOPIC)) {
+    jobs.push({
+      type: "cloze",
+      count: randomBetween(...CLOZE_PASSAGES),
+      minQuestions: 5,
+    });
+  }
+
+  const addSets = (sets) => {
+    for (const set of sets) {
+      const size = set.questions.length;
+      if (used + size > budget) continue; // would not fit, skip it
+
+      units.push(set.questions);
+      usedPassages.push(set.passageId);
+      used += size;
+    }
+  };
+
+  const fetchSets = async (job, count) => {
+    let sets = await getPassageSets({
+      subject: subject.id,
+      type: job.type,
+      count,
+      year,
+      minQuestions: job.minQuestions,
+      excludeIds: usedPassages,
+    });
+
+    // Not enough in that year: borrow from other years (subscribers only)
+    if (sets.length < count && borrowYears && year !== null) {
+      const more = await getPassageSets({
+        subject: subject.id,
+        type: job.type,
+        count: count - sets.length,
+        year: null,
+        minQuestions: job.minQuestions,
+        excludeIds: [...usedPassages, ...sets.map((set) => set.passageId)],
+      });
+
+      sets = [...sets, ...more];
+    }
+
+    return sets;
+  };
+
+  for (const job of shuffleArray(jobs)) {
+    addSets(await fetchSets(job, job.count));
+  }
+
+  // Only passage topics were chosen and extra passages are allowed:
+  // keep adding passages until the exam is full
+  if (FILL_WITH_MORE_PASSAGES && fillAll && jobs.length) {
+    let attempts = 0;
+
+    while (used < wanted && attempts < 8) {
+      attempts++;
+      const job = jobs[randomBetween(0, jobs.length - 1)];
+      const before = used;
+
+      addSets(await fetchSets(job, 1));
+
+      if (used === before && attempts >= jobs.length * 2) break;
+    }
+  }
+
+  return units;
+};
+
+// ---------- normal questions ----------
 
 // Round-robin over topics, 2-3 questions per visit, until wanted is reached
-const fillFromTopics = async ({ subject, topics, wanted, year, picked, usedIds }) => {
+const fillFromTopics = async ({
+  subject,
+  topics,
+  wanted,
+  year,
+  picked,
+  usedIds,
+  excludePassages,
+}) => {
   let activeTopics = shuffleArray(topics);
 
   while (picked.length < wanted && activeTopics.length > 0) {
@@ -998,6 +1173,7 @@ const fillFromTopics = async ({ subject, topics, wanted, year, picked, usedIds }
           year,
           topic,
           limit: take + usedIds.size, // over-fetch, some may be picked already
+          excludePassages,
         })) ?? [];
 
       const fresh = rows.filter((q) => !usedIds.has(qid(q))).slice(0, take);
@@ -1014,9 +1190,15 @@ const fillFromTopics = async ({ subject, topics, wanted, year, picked, usedIds }
   }
 };
 
-// Subscribed: topic-spread questions, borrowing past years if still short
 // Fill from a year with NO topic filter (catches questions that have no topic set)
-const fillWithoutTopic = async ({ subject, wanted, year, picked, usedIds }) => {
+const fillWithoutTopic = async ({
+  subject,
+  wanted,
+  year,
+  picked,
+  usedIds,
+  excludePassages,
+}) => {
   if (picked.length >= wanted) return;
 
   const rows =
@@ -1024,6 +1206,7 @@ const fillWithoutTopic = async ({ subject, wanted, year, picked, usedIds }) => {
       subject: subject.id,
       year,
       limit: wanted + usedIds.size, // over-fetch, some may be picked already
+      excludePassages,
     })) ?? [];
 
   for (const q of shuffleArray(rows)) {
@@ -1035,53 +1218,113 @@ const fillWithoutTopic = async ({ subject, wanted, year, picked, usedIds }) => {
 };
 
 // Subscribed: selected year first, then borrow from other years until full
-const pickSubscribedQuestions = async (subject, wanted) => {
+// (never for English with a chosen year)
+const pickSubscribedSingles = async (subject, wanted) => {
+  const english = isEnglish(subject);
   const picked = [];
   const usedIds = new Set();
 
-  const chosenTopics = subject.topics?.length ? [...subject.topics] : [];
+  // English: the two passage topics are served as full sets, never as singles
+  const dropPassageTopics = (list) =>
+    english ? list.filter((topic) => !PASSAGE_TOPICS.includes(topic)) : list;
+
+  const chosenTopics = dropPassageTopics(
+    subject.topics?.length ? [...subject.topics] : []
+  );
+
   let topics = chosenTopics;
 
   if (topics.length === 0) {
     const list = await getTopicsBySubject(subject.id);
-    topics = list.map((t) => t.topic);
+    topics = dropPassageTopics(list.map((t) => t.topic));
   }
 
   const year = yearOf(subject); // null means "All Years"
+  const excludePassages = english;
 
   // 1) Selected year, spread across topics
-  await fillFromTopics({ subject, topics, wanted, year, picked, usedIds });
+  await fillFromTopics({
+    subject, topics, wanted, year, picked, usedIds, excludePassages,
+  });
 
   // 2) Selected year, any question (only if the user didn't pick specific topics)
   if (chosenTopics.length === 0) {
-    await fillWithoutTopic({ subject, wanted, year, picked, usedIds });
+    await fillWithoutTopic({
+      subject, wanted, year, picked, usedIds, excludePassages,
+    });
   }
 
-  // 3) Still short: borrow from the other years
-  if (picked.length < wanted && year !== null) {
-    await fillFromTopics({ subject, topics, wanted, year: null, picked, usedIds });
+  // 3) Still short: borrow from the other years (not for English with a chosen year)
+  if (picked.length < wanted && year !== null && !strictYear(subject)) {
+    await fillFromTopics({
+      subject, topics, wanted, year: null, picked, usedIds, excludePassages,
+    });
 
     if (chosenTopics.length === 0) {
-      await fillWithoutTopic({ subject, wanted, year: null, picked, usedIds });
+      await fillWithoutTopic({
+        subject, wanted, year: null, picked, usedIds, excludePassages,
+      });
     }
   }
-
-  console.log("[exam pick]", subject.id, {
-    selectedYear: subject.year,
-    wanted,
-    got: picked.length,
-  });
 
   return picked;
 };
 
-// Free: selected year only, never add more
-const pickFreeQuestions = async (subject, wanted) =>
-  (await getQuestions({
-    subject: subject.id,
-    year: freeYearOf(subject),
-    limit: wanted,
-  })) ?? [];
+// ---------- one subject -> units ----------
+
+const pickSubscribedUnits = async (subject, wanted) => {
+  const english = isEnglish(subject);
+  const year = yearOf(subject);
+
+  const passageUnits = english
+    ? await pickPassageUnits({
+        subject,
+        wanted,
+        year,
+        borrowYears: !strictYear(subject),
+      })
+    : [];
+
+  // Only Comprehension / Cloze topics were chosen: the passages are the exam
+  if (english && onlyPassageTopics(subject)) return passageUnits;
+
+  const remaining = wanted - unitsSize(passageUnits);
+  const singles =
+    remaining > 0 ? await pickSubscribedSingles(subject, remaining) : [];
+
+  console.log("[exam pick]", subject.id, {
+    selectedYear: subject.year,
+    wanted,
+    passages: passageUnits.length,
+    got: unitsSize(passageUnits) + singles.length,
+  });
+
+  return [...passageUnits, ...toUnits(singles)];
+};
+
+// Free: one fixed year only (English 2027, others 2026), never add more
+const pickFreeUnits = async (subject, wanted) => {
+  const english = isEnglish(subject);
+  const year = freeYearOf(subject);
+
+  const passageUnits = english
+    ? await pickPassageUnits({ subject, wanted, year, borrowYears: false })
+    : [];
+
+  const remaining = wanted - unitsSize(passageUnits);
+
+  const singles =
+    remaining > 0
+      ? (await getQuestions({
+          subject: subject.id,
+          year,
+          limit: remaining,
+          excludePassages: english,
+        })) ?? []
+      : [];
+
+  return [...passageUnits, ...toUnits(singles)];
+};
 
 /*
 |--------------------------------------------------------------------------
@@ -1109,8 +1352,7 @@ const startExam = async () => {
   try {
     refreshSubscription();
     const subscribed = isSubscribed.value;
-  console.log(subscribed);
-  
+
     appState.value.selectedSubjects = selectedSubjects.value;
 
     appState.value.examSettings = {
@@ -1127,13 +1369,16 @@ const startExam = async () => {
       const wanted = Number(subject.questions) || 0;
       requested += wanted;
 
-      let subjectQuestions = subscribed
-        ? await pickSubscribedQuestions(subject, wanted)
-        : await pickFreeQuestions(subject, wanted);
+      let units = subscribed
+        ? await pickSubscribedUnits(subject, wanted)
+        : await pickFreeUnits(subject, wanted);
 
+      // shuffle whole units, so passage questions stay together
       if (shuffleQuestions.value) {
-        subjectQuestions = shuffleArray(subjectQuestions);
+        units = shuffleArray(units);
       }
+
+      let subjectQuestions = units.flat();
 
       if (shuffleOptions.value) {
         subjectQuestions = subjectQuestions.map((question) =>
@@ -1146,7 +1391,9 @@ const startExam = async () => {
 
     if (examQuestions.length === 0) {
       if (!subscribed) {
-        openSubscribePrompt("No free questions are available for this selection. Subscribe to unlock all years and topics.");
+        openSubscribePrompt(
+          "No free questions are available for this selection. Subscribe to unlock all years and topics."
+        );
       } else {
         alert("No questions found for the selected subjects.");
       }
@@ -1178,6 +1425,18 @@ const startExam = async () => {
   }
 };
 
+
+function getAvailableYears(subject) {
+  const years = getSubjectDetails(subject)?.years ?? [];
+
+  const startYear = isEnglish(subject)
+    ? 2027
+    : 2026;
+
+  return years
+    .filter(year => Number(year) <= startYear)
+    .sort((a, b) => Number(b) - Number(a));
+}
 /*
 |--------------------------------------------------------------------------
 | Watch Selected Subjects
@@ -1188,10 +1447,8 @@ watch(
   selectedSubjects,
   (subjects) => {
     subjects.forEach((subject) => {
-      const details = getSubjectDetails(subject);
-
       if (!subject.year) {
-        subject.year = details?.years?.at(-1) || "all";
+        subject.year = defaultYearFor(subject);
       }
 
       if (!subject.topics) {

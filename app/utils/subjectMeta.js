@@ -141,6 +141,12 @@ export const SUBJECT_META = {
     text: "text-sky-600",
   },
 
+  "islamic-religious-studies": {
+    icon: "lucide:moon-star",
+    bg: "bg-emerald-100",
+    text: "text-emerald-700",
+  },
+
   "literature-in-english": {
     icon: "lucide:book-text",
     bg: "bg-fuchsia-100",

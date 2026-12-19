@@ -4,7 +4,6 @@ import { getQuestionsDB } from "../utils/databases"
 import { isSoftwareActivated } from "./useSoftwareSecurity"
 import { normalizeSubjectId } from "../utils/subjectMeta"
 
-
 // =====================================================================
 // TYPES
 // =====================================================================
@@ -19,242 +18,129 @@ interface TopicItem {
   questionCount: number
 }
 
+export interface PassageSet {
+  passageId: string
+  type: string
+  questions: any[]
+}
 
 // =====================================================================
 // HELPERS
 // =====================================================================
 
-/**
- * Parse explanation stored in SQLite TEXT.
- *
- * SQLite:
- * explanation = JSON string
- *
- * Vue:
- * explanation = JavaScript object
- */
+// SQLite TEXT (JSON string) -> object
 const parseExplanation = (value: any) => {
-
-  if (
-    value === null ||
-    value === undefined ||
-    value === ""
-  ) {
-    return null
-  }
-
-
-  // Already an object
-  if (
-    typeof value === "object"
-  ) {
-    return value
-  }
-
-
-  // Must be a string
-  if (
-    typeof value !== "string"
-  ) {
-    return null
-  }
-
+  if (value === null || value === undefined || value === "") return null
+  if (typeof value === "object") return value
+  if (typeof value !== "string") return null
 
   let parsed: any = value
 
-
-  // ---------------------------------------------------------------
-  // FIRST JSON PARSE
-  // ---------------------------------------------------------------
-
   try {
-
-    parsed = JSON.parse(
-      parsed
-    )
-
+    parsed = JSON.parse(parsed)
   } catch {
-
     return value
   }
 
-
-  // ---------------------------------------------------------------
-  // DOUBLE STRINGIFIED JSON
-  // ---------------------------------------------------------------
-
-  if (
-    typeof parsed === "string"
-  ) {
-
+  // double-stringified JSON
+  if (typeof parsed === "string") {
     try {
-
-      parsed =
-        JSON.parse(
-          parsed
-        )
-
+      parsed = JSON.parse(parsed)
     } catch {
-
-      // Normal string
+      // normal string
     }
   }
-
 
   return parsed
 }
 
-
-// =====================================================================
-// PARSE OPTIONS
-// =====================================================================
-
-const parseOptions = (
-  value: any
-) => {
-
-  if (
-    value === null ||
-    value === undefined ||
-    value === ""
-  ) {
-    return {}
-  }
-
-
-  if (
-    typeof value === "object"
-  ) {
-    return value
-  }
-
-
-  if (
-    typeof value !== "string"
-  ) {
-    return {}
-  }
-
+const parseOptions = (value: any) => {
+  if (value === null || value === undefined || value === "") return {}
+  if (typeof value === "object") return value
+  if (typeof value !== "string") return {}
 
   try {
-
-    return JSON.parse(
-      value
-    )
-
+    return JSON.parse(value)
   } catch {
-
     return {}
   }
 }
 
+const normalizeOptionsKeys = (options: any) => {
+  if (!options || typeof options !== "object" || Array.isArray(options)) {
+    return {}
+  }
+
+  return Object.fromEntries(
+    Object.entries(options).map(([key, value]) => [
+      String(key).trim().toUpperCase(),
+      value,
+    ])
+  )
+}
+
+// "Which option ... gap labelled 11"  ->  11
+const gapNumberOf = (text: any): number | null => {
+  const match = String(text || "").match(/gap\s*(?:labelled\s*)?(\d+)/i)
+  return match ? Number(match[1]) : null
+}
+
+// Passage types that must always be served as a complete set
+const PASSAGE_TYPES_SQL = `('comprehension', 'cloze')`
 
 // =====================================================================
 // NORMALIZE QUESTION
 // =====================================================================
 
-const normalizeQuestion = (
-  row: any
-) => {
+const normalizeQuestion = (row: any) => {
+  if (!row) return null
 
-  if (!row) {
-    return null
-  }
+  const explanation = parseExplanation(row.explanation || row.explaination)
+  const options = normalizeOptionsKeys(parseOptions(row.options))
+  const optionsHtml = normalizeOptionsKeys(parseOptions(row.options_html))
+  const answer =
+    typeof row.answer === "string" ? row.answer.trim().toUpperCase() : row.answer
 
-  const explanation = parseExplanation(
-    row.explanation || row.explaination
-  )
+  const passageText = row.passage_text || row.passage || null
 
   return {
-
     ...row,
+    answer,
 
-    question:
-      row.question ||
-      row.question_html ||
-      "",
+    passage: passageText,
+    passage_html: row.passage_html_text || row.passage_html || null,
 
-    solution:
-      row.solution ||
-      row.solution_html ||
-      null,
+    // used by the exam page to show the reading / gap passage
+    passageText,
+    passageType: row.passage_type || null,
 
-
-    // ---------------------------------------------------------------
-    // EXPLANATION
-    // ---------------------------------------------------------------
+    question: row.question || row.question_html || "",
+    solution: row.solution || row.solution_html || null,
 
     explanation,
+    options,
+    optionsHtml,
 
-
-    // ---------------------------------------------------------------
-    // OPTIONS
-    // ---------------------------------------------------------------
-
-    options:
-      parseOptions(
-        row.options
-      ),
-
-
-    // ---------------------------------------------------------------
-    // OPTIONS HTML
-    // ---------------------------------------------------------------
-
-    optionsHtml:
-      parseOptions(
-        row.options_html
-      ),
-
-
-    // ---------------------------------------------------------------
-    // PASSAGE
-    // ---------------------------------------------------------------
-
-    hasPassage:
-      !!row.hasPassage
+    hasPassage: !!row.hasPassage,
   }
 }
-
 
 // =====================================================================
 // COMPOSABLE
 // =====================================================================
 
 export function useQuestionSearch() {
-
   // ===================================================================
   // STATE
   // ===================================================================
 
-  const results =
-    ref<any[]>([])
-
-
-  const currentQuestion =
-    ref<any>(null)
-
-
-  const loading =
-    ref(false)
-
-  const subjectsLoading =
-    ref(false)
-
-
-  const error =
-    ref<any>(null)
-
-
-  // All subjects
-  const subjects =
-    ref<SubjectItem[]>([])
-
-
-  // Topics for currently selected subject
-  const topics =
-    ref<TopicItem[]>([])
-
+  const results = ref<any[]>([])
+  const currentQuestion = ref<any>(null)
+  const loading = ref(false)
+  const subjectsLoading = ref(false)
+  const error = ref<any>(null)
+  const subjects = ref<SubjectItem[]>([])
+  const topics = ref<TopicItem[]>([])
 
   // ===================================================================
   // SEARCH QUESTIONS
@@ -265,44 +151,27 @@ export function useQuestionSearch() {
     {
       subject = null,
       year = null,
-      limit = 30
+      limit = 30,
     }: {
       subject?: string | null
       year?: number | null
       limit?: number
     } = {}
   ) => {
-
-    const query =
-      term?.trim()
-
+    const query = term?.trim()
 
     if (!query) {
-
-      results.value =
-        []
-
+      results.value = []
       return
     }
 
-
-    loading.value =
-      true
-
-    error.value =
-      null
-
+    loading.value = true
+    error.value = null
 
     try {
+      const db = await getQuestionsDB()
 
-      const db =
-        await getQuestionsDB()
-
-
-      const searchTerms = query
-        .toLowerCase()
-        .split(/\s+/)
-        .filter(Boolean)
+      const searchTerms = query.toLowerCase().split(/\s+/).filter(Boolean)
       const conditions: string[] = []
       const params: (string | number)[] = []
       const solutionSearchExpression = isSoftwareActivated()
@@ -319,7 +188,7 @@ export function useQuestionSearch() {
         params.push(year)
       }
 
-      for (const term of searchTerms) {
+      for (const word of searchTerms) {
         conditions.push(`
           (
             instr(lower(COALESCE(NULLIF(q.question, ''), q.question_html, '')), ?) > 0 OR
@@ -328,14 +197,13 @@ export function useQuestionSearch() {
             instr(lower(${solutionSearchExpression}), ?) > 0
           )
         `)
-        params.push(term, term, term, term)
+        params.push(word, word, word, word)
       }
 
       const safeLimit = Math.min(
         100,
         Math.max(1, Math.floor(Number(limit) || 30))
       )
-      params.push(safeLimit)
 
       const rows = await db.select<any[]>(
         `
@@ -363,203 +231,86 @@ export function useQuestionSearch() {
           q.id
         LIMIT ?
         `,
-        [
-          ...params.slice(0, -1),
-          searchTerms[0],
-          safeLimit
-        ]
+        [...params, searchTerms[0], safeLimit]
       )
 
-
-      results.value =
-        rows
-
-
+      results.value = rows
     } catch (err) {
-
-      console.error(
-        "❌ question search error:",
-        err
-      )
-
-
-      error.value =
-        err
-
-
-      results.value =
-        []
-
-
+      console.error("❌ question search error:", err)
+      error.value = err
+      results.value = []
     } finally {
-
-      loading.value =
-        false
+      loading.value = false
     }
   }
-
 
   // ===================================================================
   // LOAD ONE QUESTION
   // ===================================================================
 
-  const loadQuestion = async (
-    id: string
-  ) => {
-
-    loading.value =
-      true
-
-    error.value =
-      null
-
+  const loadQuestion = async (id: string) => {
+    loading.value = true
+    error.value = null
 
     try {
+      const db = await getQuestionsDB()
 
-      const db =
-        await getQuestionsDB()
-
-
-      const rows =
-        await db.select<any[]>(
-          `
-          SELECT *
-          FROM questions
-          WHERE id = ?
-          LIMIT 1
-          `,
-          [id]
-        )
-
+      const rows = await db.select<any[]>(
+        `
+        SELECT
+          q.*,
+          p.passage_text AS passage_text,
+          p.passage_html AS passage_html_text,
+          p.passage_type AS passage_type
+        FROM questions q
+        LEFT JOIN passages p ON p.passage_id = q.passage_id
+        WHERE q.id = ?
+        LIMIT 1
+        `,
+        [id]
+      )
 
       if (!rows.length) {
-
-        currentQuestion.value =
-          null
-
+        currentQuestion.value = null
         return null
       }
 
-
-      const row =
-        rows[0]
-
-
-      currentQuestion.value =
-        normalizeQuestion(
-          row
-        )
-
-
-      console.log(
-        "✅ Loaded question:",
-        currentQuestion.value
-      )
-
-
-      console.log(
-        "📚 Explanation:",
-        currentQuestion.value
-          ?.explanation
-      )
-
-
+      currentQuestion.value = normalizeQuestion(rows[0])
       return currentQuestion.value
-
-
     } catch (err) {
-
-      console.error(
-        "❌ load question error:",
-        err
-      )
-
-
-      error.value =
-        err
-
-
+      console.error("❌ load question error:", err)
+      error.value = err
       return null
-
-
     } finally {
-
-      loading.value =
-        false
+      loading.value = false
     }
   }
-
 
   // ===================================================================
   // ADD QUESTION
   // ===================================================================
 
-  const addQuestion = async (
-    q: any
-  ) => {
-
-    loading.value =
-      true
-
-    error.value =
-      null
-
+  const addQuestion = async (q: any) => {
+    loading.value = true
+    error.value = null
 
     try {
+      const db = await getQuestionsDB()
 
-      const db =
-        await getQuestionsDB()
-
-
-      const id =
-        q.id ||
-        crypto.randomUUID()
-
-
-      const options =
-        q.options || {}
-
-
-      // ---------------------------------------------------------------
-      // EXPLANATION
-      // ---------------------------------------------------------------
-
+      const id = q.id || crypto.randomUUID()
+      const options = q.options || {}
       const explanationJson =
-        q.explanation != null
-          ? JSON.stringify(
-              q.explanation
-            )
-          : null
-
+        q.explanation != null ? JSON.stringify(q.explanation) : null
 
       await db.execute(
         `
         INSERT INTO questions
         (
-          id,
-          question,
-          question_html,
-          options,
-          options_html,
-          answer,
-          explanation,
-          examType,
-          subject,
-          year,
-          section,
-          topic,
-          category,
-          difficulty,
-          source,
-          solution,
-          solution_html,
-          imageUrl,
-          hasPassage,
-          country,
-          institution,
-          state
+          id, question, question_html, options, options_html, answer,
+          explanation, examType, subject, year, section, topic, category,
+          difficulty, source, solution, solution_html, imageUrl, hasPassage,
+          country, institution, state
         )
-
         VALUES
         (
           ?, ?, ?, ?, ?, ?,
@@ -568,457 +319,120 @@ export function useQuestionSearch() {
         )
         `,
         [
-
-          // -----------------------------------------------------------
-          // ID
-          // -----------------------------------------------------------
-
           id,
-
-
-          // -----------------------------------------------------------
-          // QUESTION
-          // -----------------------------------------------------------
-
-          q.question ??
-            null,
-
-
-          toHtml(
-            q.question
-          ),
-
-
-          // -----------------------------------------------------------
-          // OPTIONS
-          // -----------------------------------------------------------
-
-          JSON.stringify(
-            options
-          ),
-
-
-          JSON.stringify(
-            optionsToHtml(
-              options
-            )
-          ),
-
-
-          // -----------------------------------------------------------
-          // ANSWER
-          // -----------------------------------------------------------
-
-          q.answer ??
-            null,
-
-
-          // -----------------------------------------------------------
-          // EXPLANATION
-          // -----------------------------------------------------------
-
+          q.question ?? null,
+          toHtml(q.question),
+          JSON.stringify(options),
+          JSON.stringify(optionsToHtml(options)),
+          q.answer ?? null,
           explanationJson,
-
-
-          // -----------------------------------------------------------
-          // EXAM TYPE
-          // -----------------------------------------------------------
-
-          q.examType ??
-            null,
-
-
-          // -----------------------------------------------------------
-          // SUBJECT
-          // -----------------------------------------------------------
-
-          q.subject ??
-            null,
-
-
-          // -----------------------------------------------------------
-          // YEAR
-          // -----------------------------------------------------------
-
-          q.year ??
-            null,
-
-
-          // -----------------------------------------------------------
-          // SECTION
-          // -----------------------------------------------------------
-
-          q.section ??
-            null,
-
-
-          // -----------------------------------------------------------
-          // TOPIC
-          // -----------------------------------------------------------
-
-          q.topic ??
-            null,
-
-
-          // -----------------------------------------------------------
-          // CATEGORY
-          // -----------------------------------------------------------
-
-          q.category ??
-            null,
-
-
-          // -----------------------------------------------------------
-          // DIFFICULTY
-          // -----------------------------------------------------------
-
-          q.difficulty ??
-            null,
-
-
-          // -----------------------------------------------------------
-          // SOURCE
-          // -----------------------------------------------------------
-
-          q.source ??
-            null,
-
-
-          // -----------------------------------------------------------
-          // SOLUTION
-          // -----------------------------------------------------------
-
-          q.solution ??
-            null,
-
-
-          toHtml(
-            q.solution
-          ),
-
-
-          // -----------------------------------------------------------
-          // IMAGE
-          // -----------------------------------------------------------
-
-          q.imageUrl ??
-            null,
-
-
-          // -----------------------------------------------------------
-          // PASSAGE
-          // -----------------------------------------------------------
-
-          q.hasPassage
-            ? 1
-            : 0,
-
-
-          // -----------------------------------------------------------
-          // COUNTRY
-          // -----------------------------------------------------------
-
-          q.country ??
-            null,
-
-
-          // -----------------------------------------------------------
-          // INSTITUTION
-          // -----------------------------------------------------------
-
-          q.institution ??
-            null,
-
-
-          // -----------------------------------------------------------
-          // STATE
-          // -----------------------------------------------------------
-
-          q.state ??
-            null
+          q.examType ?? null,
+          q.subject ?? null,
+          q.year ?? null,
+          q.section ?? null,
+          q.topic ?? null,
+          q.category ?? null,
+          q.difficulty ?? null,
+          q.source ?? null,
+          q.solution ?? null,
+          toHtml(q.solution),
+          q.imageUrl ?? null,
+          q.hasPassage ? 1 : 0,
+          q.country ?? null,
+          q.institution ?? null,
+          q.state ?? null,
         ]
       )
 
-
       return id
-
-
     } catch (err) {
-
-      console.error(
-        "❌ add question error:",
-        err
-      )
-
-
-      error.value =
-        err
-
-
+      console.error("❌ add question error:", err)
+      error.value = err
       throw err
-
-
     } finally {
-
-      loading.value =
-        false
+      loading.value = false
     }
   }
-
 
   // ===================================================================
   // UPDATE QUESTION
   // ===================================================================
 
-  const updateQuestion = async (
-    id: string,
-    patch: any
-  ) => {
-
-    loading.value =
-      true
-
-    error.value =
-      null
-
+  const updateQuestion = async (id: string, patch: any) => {
+    loading.value = true
+    error.value = null
 
     try {
+      const db = await getQuestionsDB()
+      const fields = { ...patch }
 
-      const db =
-        await getQuestionsDB()
-
-
-      const fields = {
-        ...patch
-      }
-
-
-      // ---------------------------------------------------------------
-      // EXPLANATION
-      // ---------------------------------------------------------------
-
-      if (
-        "explanation" in fields
-      ) {
-
+      if ("explanation" in fields) {
         fields.explanation =
-          fields.explanation != null
-            ? JSON.stringify(
-                fields.explanation
-              )
-            : null
+          fields.explanation != null ? JSON.stringify(fields.explanation) : null
       }
 
-
-      // ---------------------------------------------------------------
-      // QUESTION HTML
-      // ---------------------------------------------------------------
-
-      if (
-        "question" in fields
-      ) {
-
-        fields.question_html =
-          toHtml(
-            fields.question
-          )
+      if ("question" in fields) {
+        fields.question_html = toHtml(fields.question)
       }
 
-
-      // ---------------------------------------------------------------
-      // SOLUTION HTML
-      // ---------------------------------------------------------------
-
-      if (
-        "solution" in fields
-      ) {
-
-        fields.solution_html =
-          toHtml(
-            fields.solution
-          )
+      if ("solution" in fields) {
+        fields.solution_html = toHtml(fields.solution)
       }
 
-
-      // ---------------------------------------------------------------
-      // OPTIONS
-      // ---------------------------------------------------------------
-
-      if (
-        "options" in fields
-      ) {
-
-        fields.options_html =
-          JSON.stringify(
-            optionsToHtml(
-              fields.options
-            )
-          )
-
-
-        fields.options =
-          JSON.stringify(
-            fields.options
-          )
+      if ("options" in fields) {
+        fields.options_html = JSON.stringify(optionsToHtml(fields.options))
+        fields.options = JSON.stringify(fields.options)
       }
 
-
-      // ---------------------------------------------------------------
-      // PASSAGE
-      // ---------------------------------------------------------------
-
-      if (
-        "hasPassage" in fields
-      ) {
-
-        fields.hasPassage =
-          fields.hasPassage
-            ? 1
-            : 0
+      if ("hasPassage" in fields) {
+        fields.hasPassage = fields.hasPassage ? 1 : 0
       }
 
+      const keys = Object.keys(fields)
+      if (!keys.length) return
 
-      // ---------------------------------------------------------------
-      // NOTHING TO UPDATE
-      // ---------------------------------------------------------------
+      const setClause = keys.map((key) => `${key} = ?`).join(", ")
+      const values = keys.map((key) => fields[key])
 
-      const keys =
-        Object.keys(
-          fields
-        )
-
-
-      if (!keys.length) {
-        return
-      }
-
-
-      // ---------------------------------------------------------------
-      // BUILD UPDATE
-      // ---------------------------------------------------------------
-
-      const setClause =
-        keys
-          .map(
-            (key) =>
-              `${key} = ?`
-          )
-          .join(", ")
-
-
-      const values =
-        keys.map(
-          (key) =>
-            fields[key]
-        )
-
-
-      await db.execute(
-        `
-        UPDATE questions
-
-        SET ${setClause}
-
-        WHERE id = ?
-        `,
-        [
-          ...values,
-          id
-        ]
-      )
-
-
+      await db.execute(`UPDATE questions SET ${setClause} WHERE id = ?`, [
+        ...values,
+        id,
+      ])
     } catch (err) {
-
-      console.error(
-        "❌ update question error:",
-        err
-      )
-
-
-      error.value =
-        err
-
-
+      console.error("❌ update question error:", err)
+      error.value = err
       throw err
-
-
     } finally {
-
-      loading.value =
-        false
+      loading.value = false
     }
   }
-
 
   // ===================================================================
   // DELETE QUESTION
   // ===================================================================
 
-  const deleteQuestion = async (
-    id: string
-  ) => {
-
-    loading.value =
-      true
-
-    error.value =
-      null
-
+  const deleteQuestion = async (id: string) => {
+    loading.value = true
+    error.value = null
 
     try {
+      const db = await getQuestionsDB()
 
-      const db =
-        await getQuestionsDB()
+      await db.execute(`DELETE FROM questions WHERE id = ?`, [id])
 
-
-      await db.execute(
-        `
-        DELETE FROM questions
-        WHERE id = ?
-        `,
-        [id]
-      )
-
-
-      if (
-        currentQuestion.value?.id === id
-      ) {
-
-        currentQuestion.value =
-          null
+      if (currentQuestion.value?.id === id) {
+        currentQuestion.value = null
       }
 
-
-      results.value =
-        results.value.filter(
-          (question) =>
-            question.id !== id
-        )
-
-
+      results.value = results.value.filter((question) => question.id !== id)
     } catch (err) {
-
-      console.error(
-        "❌ delete question error:",
-        err
-      )
-
-
-      error.value =
-        err
-
-
+      console.error("❌ delete question error:", err)
+      error.value = err
       throw err
-
-
     } finally {
-
-      loading.value =
-        false
+      loading.value = false
     }
   }
-
 
   // ===================================================================
   // GET ALL AVAILABLE SUBJECTS
@@ -1029,216 +443,101 @@ export function useQuestionSearch() {
     error.value = null
 
     try {
+      const db = await getQuestionsDB()
 
-      const db =
-        await getQuestionsDB()
-
-
-      const rows =
-        await db.select<any[]>(
-          `
-          SELECT
-            subject,
-            COUNT(*) AS questionCount
-
-          FROM questions
-
-          WHERE subject IS NOT NULL
-
-            AND TRIM(subject) != ''
-
-          GROUP BY subject
-
-          ORDER BY subject COLLATE NOCASE
-          `
-        )
-
-
-      const list: SubjectItem[] =
-        rows.map(
-          (row) => ({
-            subject:
-              String(
-                row.subject
-              ),
-
-            questionCount:
-              Number(
-                row.questionCount || 0
-              )
-          })
-        )
-
-
-      subjects.value =
-        list
-
-
-      return list
-    } catch (err) {
-
-      console.error(
-        "❌ get all subjects error:",
-        err
+      const rows = await db.select<any[]>(
+        `
+        SELECT
+          subject,
+          COUNT(*) AS questionCount
+        FROM questions
+        WHERE subject IS NOT NULL
+          AND TRIM(subject) != ''
+        GROUP BY subject
+        ORDER BY subject COLLATE NOCASE
+        `
       )
 
+      const list: SubjectItem[] = rows.map((row) => ({
+        subject: String(row.subject),
+        questionCount: Number(row.questionCount || 0),
+      }))
 
-      error.value =
-        err
-
-
-      subjects.value =
-        []
-
+      subjects.value = list
+      return list
+    } catch (err) {
+      console.error("❌ get all subjects error:", err)
+      error.value = err
+      subjects.value = []
       return []
     } finally {
       subjectsLoading.value = false
     }
   }
 
-
   // ===================================================================
   // GET ALL TOPICS BY SUBJECT
   // ===================================================================
 
-  const getTopicsBySubject = async (
-    subject: string
-  ) => {
-
-    if (
-      !subject ||
-      !subject.trim()
-    ) {
-
-      topics.value =
-        []
-
+  const getTopicsBySubject = async (subject: string) => {
+    if (!subject || !subject.trim()) {
+      topics.value = []
       return []
     }
-
 
     try {
+      const db = await getQuestionsDB()
 
-      const db =
-        await getQuestionsDB()
-
-
-      const rows =
-        await db.select<any[]>(
-          `
-          SELECT
-            topic,
-            COUNT(*) AS questionCount
-
-          FROM questions
-
-          WHERE subject = ?
-
-            AND topic IS NOT NULL
-
-            AND TRIM(topic) != ''
-
-          GROUP BY topic
-
-          ORDER BY topic COLLATE NOCASE
-          `,
-          [
-            normalizeSubjectId(subject)
-          ]
-        )
-
-
-      const list: TopicItem[] =
-        rows.map(
-          (row) => ({
-
-            topic:
-              String(
-                row.topic
-              ),
-
-            questionCount:
-              Number(
-                row.questionCount || 0
-              )
-          })
-        )
-
-
-      topics.value =
-        list
-
-
-      return list
-
-
-    } catch (err) {
-
-      console.error(
-        "❌ get topics by subject error:",
-        err
+      const rows = await db.select<any[]>(
+        `
+        SELECT
+          topic,
+          COUNT(*) AS questionCount
+        FROM questions
+        WHERE subject = ?
+          AND topic IS NOT NULL
+          AND TRIM(topic) != ''
+        GROUP BY topic
+        ORDER BY topic COLLATE NOCASE
+        `,
+        [normalizeSubjectId(subject)]
       )
 
+      const list: TopicItem[] = rows.map((row) => ({
+        topic: String(row.topic),
+        questionCount: Number(row.questionCount || 0),
+      }))
 
-      error.value =
-        err
-
-
-      topics.value =
-        []
-
-
+      topics.value = list
+      return list
+    } catch (err) {
+      console.error("❌ get topics by subject error:", err)
+      error.value = err
+      topics.value = []
       return []
     }
   }
 
-
-  // ===================================================================
-  // LOAD SUBJECTS
-  // ===================================================================
-
-  const loadSubjects = async () => {
-
-    return await getAllSubjects()
-  }
-
-
-  // ===================================================================
-  // LOAD TOPICS
-  // ===================================================================
-
-  const loadTopics = async (
-    subject: string
-  ) => {
-
-    return await getTopicsBySubject(
-      subject
-    )
-  }
-
+  const loadSubjects = async () => await getAllSubjects()
+  const loadTopics = async (subject: string) => await getTopicsBySubject(subject)
 
   // ===================================================================
   // CLEAR
   // ===================================================================
 
   const clear = () => {
-
-    results.value =
-      []
-
-    currentQuestion.value =
-      null
-
-    error.value =
-      null
-
-    topics.value =
-      []
+    results.value = []
+    currentQuestion.value = null
+    error.value = null
+    topics.value = []
   }
-
 
   // ===================================================================
   // GET RANDOM QUESTIONS
+  // ===================================================================
+  // excludePassages: true  -> never return questions that belong to a
+  // comprehension / cloze passage (those are served as full sets by
+  // getPassageSets, so they never appear alone).
   // ===================================================================
 
   const getQuestions = async ({
@@ -1246,184 +545,209 @@ export function useQuestionSearch() {
     year = null,
     examType = null,
     topic = null,
-    limit = 40
+    limit = 40,
+    excludePassages = false,
   }: {
     subject?: string | null
     year?: number | null
     examType?: string | null
     topic?: string | null
     limit?: number
+    excludePassages?: boolean
   } = {}) => {
-
-    loading.value =
-      true
-
-    error.value =
-      null
-
+    loading.value = true
+    error.value = null
 
     try {
+      const db = await getQuestionsDB()
 
-      const db =
-        await getQuestionsDB()
-
-
-      const conditions:
-        string[] = []
-
-
-      const params:
-        any[] = []
-
-
-      // ---------------------------------------------------------------
-      // SUBJECT
-      // ---------------------------------------------------------------
+      const conditions: string[] = []
+      const params: any[] = []
 
       if (subject) {
-
-        conditions.push(
-          "subject = ?"
-        )
-
-        params.push(
-          normalizeSubjectId(subject)
-        )
+        conditions.push("q.subject = ?")
+        params.push(normalizeSubjectId(subject))
       }
-
-
-      // ---------------------------------------------------------------
-      // YEAR
-      // ---------------------------------------------------------------
 
       if (year) {
-
-        conditions.push(
-          "year = ?"
-        )
-
-        params.push(
-          year
-        )
+        conditions.push("q.year = ?")
+        params.push(year)
       }
-
-
-      // ---------------------------------------------------------------
-      // EXAM TYPE
-      // ---------------------------------------------------------------
 
       if (examType) {
-
-        conditions.push(
-          "examType = ?"
-        )
-
-        params.push(
-          examType
-        )
+        conditions.push("q.examType = ?")
+        params.push(examType)
       }
-
-
-      // ---------------------------------------------------------------
-      // TOPIC
-      // ---------------------------------------------------------------
 
       if (topic) {
+        conditions.push("q.topic = ?")
+        params.push(topic)
+      }
 
+      if (excludePassages) {
         conditions.push(
-          "topic = ?"
-        )
-
-        params.push(
-          topic
+          `(p.passage_type IS NULL OR p.passage_type NOT IN ${PASSAGE_TYPES_SQL})`
         )
       }
 
+      const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""
 
-      // ---------------------------------------------------------------
-      // WHERE
-      // ---------------------------------------------------------------
+      params.push(Number(limit))
 
-      const where =
-        conditions.length
-          ? `WHERE ${conditions.join(
-              " AND "
-            )}`
-          : ""
-            console.log(where,' wherewherewherewherewhere');
-            
-
-      params.push(
-        Number(limit)
+      const rows = await db.select<any[]>(
+        `
+        SELECT
+          q.*,
+          p.passage_text AS passage_text,
+          p.passage_html AS passage_html_text,
+          p.passage_type AS passage_type
+        FROM questions q
+        LEFT JOIN passages p ON p.passage_id = q.passage_id
+        ${where}
+        ORDER BY RANDOM()
+        LIMIT ?
+        `,
+        params
       )
 
-
-      // ---------------------------------------------------------------
-      // QUERY
-      // ---------------------------------------------------------------
-
-      const rows =
-        await db.select<any[]>(
-          `
-          SELECT *
-
-          FROM questions
-
-          ${where}
-
-          ORDER BY RANDOM()
-
-          LIMIT ?
-          `,
-          params
-        )
-
-
-      // ---------------------------------------------------------------
-      // NORMALIZE
-      // ---------------------------------------------------------------
-
-      return rows.map(
-        (row) =>
-          normalizeQuestion(
-            row
-          )
-      )
-
-
+      return rows.map((row) => normalizeQuestion(row))
     } catch (err) {
-
-      console.error(
-        "❌ get questions error:",
-        err
-      )
-
-
-      error.value =
-        err
-
-
+      console.error("❌ get questions error:", err)
+      error.value = err
       return []
-
-
     } finally {
-
-      loading.value =
-        false
+      loading.value = false
     }
   }
 
+  // ===================================================================
+  // GET PASSAGE SETS
+  // ===================================================================
+  // Picks random passages of one type ("comprehension" | "cloze") and
+  // returns each with ALL of its questions, in order.
+  //
+  //   const sets = await getPassageSets({
+  //     subject: "english-language",
+  //     type: "comprehension",
+  //     count: 2,
+  //   })
+  //   sets[0].questions  -> every question sharing that passage
+  // ===================================================================
+
+  const getPassageSets = async ({
+    subject,
+    type,
+    count = 1,
+    year = null,
+    minQuestions = 3,
+    excludeIds = [],
+  }: {
+    subject: string
+    type: "comprehension" | "cloze"
+    count?: number
+    year?: number | null
+    minQuestions?: number
+    excludeIds?: string[]
+  }): Promise<PassageSet[]> => {
+    if (!subject || count <= 0) return []
+
+    try {
+      const db = await getQuestionsDB()
+      const subjectId = normalizeSubjectId(subject)
+
+      const params: any[] = [subjectId, type, minQuestions]
+      let yearClause = ""
+      let excludeClause = ""
+
+      if (year) {
+        yearClause = `
+          AND EXISTS (
+            SELECT 1 FROM questions qy
+            WHERE qy.passage_id = p.passage_id AND qy.year = ?
+          )`
+        params.push(year)
+      }
+
+      if (excludeIds.length) {
+        excludeClause = `AND p.passage_id NOT IN (${excludeIds
+          .map(() => "?")
+          .join(",")})`
+        params.push(...excludeIds)
+      }
+
+      params.push(Number(count))
+
+      const passageRows = await db.select<any[]>(
+        `
+        SELECT p.passage_id
+        FROM passages p
+        WHERE p.subject = ?
+          AND p.passage_type = ?
+          AND p.passage_text IS NOT NULL
+          AND TRIM(p.passage_text) != ''
+          AND (
+            SELECT COUNT(*) FROM questions qc
+            WHERE qc.passage_id = p.passage_id
+          ) >= ?
+          ${yearClause}
+          ${excludeClause}
+        ORDER BY RANDOM()
+        LIMIT ?
+        `,
+        params
+      )
+
+      const sets: PassageSet[] = []
+
+      for (const { passage_id } of passageRows) {
+        const rows = await db.select<any[]>(
+          `
+          SELECT
+            q.*,
+            p.passage_text AS passage_text,
+            p.passage_html AS passage_html_text,
+            p.passage_type AS passage_type
+          FROM questions q
+          JOIN passages p ON p.passage_id = q.passage_id
+          WHERE q.passage_id = ?
+          ORDER BY q.rowid
+          `,
+          [passage_id]
+        )
+
+        let questions = rows.map((row) => normalizeQuestion(row)).filter(Boolean)
+
+        // cloze: keep the questions in gap order (11, 12, 13 ...)
+        if (type === "cloze") {
+          questions = questions
+            .map((question: any, index: number) => ({ question, index }))
+            .sort((a, b) => {
+              const ga = gapNumberOf(a.question.question) ?? 9999
+              const gb = gapNumberOf(b.question.question) ?? 9999
+              return ga - gb || a.index - b.index
+            })
+            .map((item) => item.question)
+        }
+
+        if (questions.length) {
+          sets.push({ passageId: String(passage_id), type, questions })
+        }
+      }
+
+      return sets
+    } catch (err) {
+      console.error("❌ get passage sets error:", err)
+      error.value = err
+      return []
+    }
+  }
 
   // ===================================================================
   // RETURN
   // ===================================================================
 
   return {
-
-    // ---------------------------------------------------------------
-    // STATE
-    // ---------------------------------------------------------------
-
+    // state
     results,
     currentQuestion,
     subjects,
@@ -1432,45 +756,26 @@ export function useQuestionSearch() {
     loading,
     error,
 
-
-    // ---------------------------------------------------------------
-    // SEARCH
-    // ---------------------------------------------------------------
-
+    // search
     search,
 
-
-    // ---------------------------------------------------------------
-    // QUESTIONS
-    // ---------------------------------------------------------------
-
+    // questions
     getQuestions,
+    getPassageSets,
     loadQuestion,
     addQuestion,
     updateQuestion,
     deleteQuestion,
 
-
-    // ---------------------------------------------------------------
-    // SUBJECTS
-    // ---------------------------------------------------------------
-
+    // subjects
     getAllSubjects,
     loadSubjects,
 
-
-    // ---------------------------------------------------------------
-    // TOPICS
-    // ---------------------------------------------------------------
-
+    // topics
     getTopicsBySubject,
     loadTopics,
 
-
-    // ---------------------------------------------------------------
-    // UTILITY
-    // ---------------------------------------------------------------
-
-    clear
+    // utility
+    clear,
   }
 }

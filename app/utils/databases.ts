@@ -343,6 +343,21 @@ async function initializeQuestionsDatabase(db: any) {
 
   console.log("🔧 Checking questions.db tables...")
 
+  await db.execute(`
+    CREATE TABLE IF NOT EXISTS passages (
+      passage_id TEXT PRIMARY KEY,
+      subject TEXT,
+      examType TEXT,
+      year INTEGER,
+      source TEXT,
+      passage_type TEXT,
+      title TEXT,
+      instruction TEXT,
+      passage_text TEXT,
+      passage_html TEXT,
+      question_count INTEGER
+    )
+  `)
 
   // ==========================================================
   // PAST QUESTIONS
@@ -432,6 +447,12 @@ async function initializeQuestionsDatabase(db: any) {
     ["institution", "TEXT"],
     ["state", "TEXT"],
     ["source", "TEXT"],
+    ["topic_original", "TEXT"],
+    ["topic_source", "TEXT"],
+    ["difficulty_source", "TEXT"],
+    ["passage_id", "TEXT"],
+    ["section_original", "TEXT"],
+    ["qa_flag", "TEXT"],
   ]
 
   for (const [columnName, columnType] of questionColumns) {

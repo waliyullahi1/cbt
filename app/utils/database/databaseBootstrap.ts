@@ -27,7 +27,7 @@ const dirKey = "cbt:database-dir"
 
 // Change this text whenever you replace the .db files, so every phone
 // copies and patches the new ones. (It also forces a fresh copy once now.)
-const BUNDLE_REVISION = "5"
+const BUNDLE_REVISION = "6"
 
 let cachedDir: string | null = null
 const extractPromises = new Map<BundledDatabase, Promise<void>>()

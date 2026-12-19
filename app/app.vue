@@ -162,7 +162,7 @@ const logoStyle = {
 }
 
 // Bump when you put NEW .db files in public/db/
-const WEB_DB_VERSION = "1.0.0"
+const WEB_DB_VERSION = "1.1.0"
 
 /* EVENTS */
 const EVENT_DONE = "startup:done"
