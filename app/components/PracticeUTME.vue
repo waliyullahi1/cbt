@@ -197,18 +197,19 @@
 
                   <div class="relative">
                     <select
-                      v-model="subject.year"
-                      class="w-full appearance-none rounded-xl border border-slate-200/70 bg-white px-2.5 py-1.5 pr-6 text-[12px] text-[#0A2A66] outline-none focus:border-[#1A66F5]"
-                    >
-                      <option value="all">All Years</option>
-                      <option
-                        v-for="year in getSubjectDetails(subject)?.years || []"
-                        :key="year"
-                        :value="year"
-                      >
-                        {{ year }}
-                      </option>
-                    </select>
+  v-model="subject.year"
+  class="w-full appearance-none rounded-xl border border-slate-200/70 bg-white px-2.5 py-1.5 pr-6 text-[12px] text-[#0A2A66] outline-none focus:border-[#1A66F5]"
+>
+  <option value="all">All Years</option>
+    {{subject.year}}
+  <option
+    v-for="year in getAvailableYears(subject)"
+    :key="year"
+    :value="year"
+  >
+    {{ year }}
+  </option>
+</select>
 
                     <Icon
                       name="lucide:chevron-down"
@@ -595,6 +596,20 @@ const available = ref([]);
 
 /*
 |--------------------------------------------------------------------------
+| Exam year rules (change these numbers when a new year is added)
+|--------------------------------------------------------------------------
+| English Language uses ENGLISH_YEAR, every other subject uses OTHER_YEAR.
+| - This is the year that is selected when a subject is added.
+| - Free users are always held to this year (they never get "All Years").
+| - Subscribers can still pick any year or "All Years" from the dropdown.
+|--------------------------------------------------------------------------
+*/
+
+const ENGLISH_YEAR = 2026;
+const OTHER_YEAR = 2026;
+
+/*
+|--------------------------------------------------------------------------
 | English passage settings (change these numbers to tune the exam)
 |--------------------------------------------------------------------------
 | Each English exam gets exactly ONE reading passage and ONE gap-fill
@@ -773,9 +788,13 @@ const shuffleOptions = ref(true);
 |--------------------------------------------------------------------------
 */
 
-const getSubjectDetails = (subject) => {
-  return subjectsdetails.find((item) => item.id === subject.id);
-};
+// const getSubjectDetails = (subject) => {
+//   return subjectsdetails.find((item) => item.id === subject.id);
+// };
+
+// The year a subject starts with: English 2027, everything else 2026.
+// If that year is not in the subject's year list, use its latest year.
+
 
 /*
 |--------------------------------------------------------------------------
@@ -853,11 +872,9 @@ const getTopicLabel = (subject) => {
 */
 
 const createSubject = (subject) => {
-  const details = getSubjectDetails(subject);
-
   return {
     ...subject,
-    year: details?.years?.at(-1) ?? "all",
+    year: defaultYearFor(subject),
     topics: [],
     questions: getDefaultQuestions(subject.id),
     questionOptions: [...QUESTION_OPTIONS],
@@ -1010,9 +1027,18 @@ const unitsSize = (units) => units.reduce((sum, unit) => sum + unit.length, 0);
 const yearOf = (subject) =>
   subject.year && subject.year !== "all" ? subject.year : null;
 
-// Free users can never get past years: "all" becomes the latest year
-const freeYearOf = (subject) =>
-  yearOf(subject) ?? getSubjectDetails(subject)?.years?.at(-1) ?? null;
+// English with a chosen year: use ONLY that year's questions, never borrow
+const strictYear = (subject) => isEnglish(subject) && yearOf(subject) !== null;
+
+// Free users can never get past years: "all" becomes the subject's year
+// (English 2027, other subjects 2026)
+const freeYearOf = (subject) => {
+  const year = yearOf(subject);
+  if (year !== null) return year;
+
+  const fallback = defaultYearFor(subject);
+  return fallback === "all" ? null : fallback;
+};
 
 // ---------- passage sets (English only) ----------
 
@@ -1185,6 +1211,7 @@ const fillWithoutTopic = async ({
 };
 
 // Subscribed: selected year first, then borrow from other years until full
+// (never for English with a chosen year)
 const pickSubscribedSingles = async (subject, wanted) => {
   const english = isEnglish(subject);
   const picked = [];
@@ -1220,8 +1247,8 @@ const pickSubscribedSingles = async (subject, wanted) => {
     });
   }
 
-  // 3) Still short: borrow from the other years
-  if (picked.length < wanted && year !== null) {
+  // 3) Still short: borrow from the other years (not for English with a chosen year)
+  if (picked.length < wanted && year !== null && !strictYear(subject)) {
     await fillFromTopics({
       subject, topics, wanted, year: null, picked, usedIds, excludePassages,
     });
@@ -1243,7 +1270,12 @@ const pickSubscribedUnits = async (subject, wanted) => {
   const year = yearOf(subject);
 
   const passageUnits = english
-    ? await pickPassageUnits({ subject, wanted, year, borrowYears: true })
+    ? await pickPassageUnits({
+        subject,
+        wanted,
+        year,
+        borrowYears: !strictYear(subject),
+      })
     : [];
 
   // Only Comprehension / Cloze topics were chosen: the passages are the exam
@@ -1263,7 +1295,7 @@ const pickSubscribedUnits = async (subject, wanted) => {
   return [...passageUnits, ...toUnits(singles)];
 };
 
-// Free: selected year only, never add more
+// Free: one fixed year only (English 2027, others 2026), never add more
 const pickFreeUnits = async (subject, wanted) => {
   const english = isEnglish(subject);
   const year = freeYearOf(subject);
@@ -1386,6 +1418,35 @@ const startExam = async () => {
   }
 };
 
+
+const getSubjectDetails = (subject) => {
+  return subjectsdetails.find((item) => item.id === subject.id);
+};
+
+const getAvailableYears = (subject) => {
+  const years = getSubjectDetails(subject)?.years ?? [];
+
+  const startYear = isEnglish(subject) ? 2027 : 2026;
+  console.log(isEnglish(subject) ? 2027 : 2026, 'zcxzcxczxczxczxczxczxcz')
+  console.log(startYear, 'zcdzxcxxxxxxxxxxxxxxxxxxxxxxxxxzcxczx');
+  
+  return years
+    .filter((year) => Number(year) <= startYear)
+    .sort((a, b) => Number(b) - Number(a));
+};
+
+// The year a subject starts with.
+const defaultYearFor = (subject) => {
+  console.log(subject?.name, getSubjectDetails(subject)?.years, 'fddfgdgfgdfgdfgdfgdfgdfgdfgdfgdfg')
+  const years = getSubjectDetails(subject)?.years || [];
+  const wanted = isEnglish(subject) ? ENGLISH_YEAR : OTHER_YEAR;
+
+  const match = years.find((year) => String(year) === String(wanted));
+  if (match !== undefined) return match;
+
+  return years.at(-1) ?? "all";
+};
+
 /*
 |--------------------------------------------------------------------------
 | Watch Selected Subjects
@@ -1396,10 +1457,8 @@ watch(
   selectedSubjects,
   (subjects) => {
     subjects.forEach((subject) => {
-      const details = getSubjectDetails(subject);
-
       if (!subject.year) {
-        subject.year = details?.years?.at(-1) || "all";
+        subject.year = defaultYearFor(subject);
       }
 
       if (!subject.topics) {
