@@ -11,19 +11,10 @@ interface Slide {
 }
 
 /* ---------------------------------------------------
-   DEVICE ID
-   Use the SAME device id you already send as the
-   `x-device-id` header for notifications.
-   Replace this one function with your own helper.
+   ADS (shared state, device headers and tracking
+   live in useAds, the same way notifications work)
 --------------------------------------------------- */
-function getDeviceId(): string {
-  // e.g. return useDeviceId().value
-  try {
-    return localStorage.getItem("deviceId") || "";
-  } catch {
-    return "";
-  }
-}
+const { ads, load: loadAds, trackView, trackClick, removeAd } = useAds();
 
 /* ---------------------------------------------------
    DEFAULT SLIDES (always available)
@@ -51,82 +42,31 @@ const defaultSlides: Slide[] = [
   },
 ];
 
-/* ---------------------------------------------------
-   ADS (added only when the server returns good data)
---------------------------------------------------- */
-const ads = ref<Slide[]>([]);
-
 const slides = computed<Slide[]>(() => [...ads.value, ...defaultSlides]);
-
-const isHttpUrl = (v: unknown): v is string => {
-  if (typeof v !== "string") return false;
-  try {
-    return ["http:", "https:"].includes(new URL(v).protocol);
-  } catch {
-    return false;
-  }
-};
-
-async function loadAds() {
-  const res = await useApiFetch<any>("/api/device/ads", { method: "GET" });
-
-  // error, or server did not say success, or no list -> add nothing
-  if (!res.success || res.data?.success !== true || !Array.isArray(res.data?.data)) {
-    return;
-  }
-
-  const valid: Slide[] = res.data.data
-    .filter((a: any) => a?._id && a?.title && isHttpUrl(a?.image))
-    .map((a: any) => ({
-      id: String(a._id),
-      image: a.image,
-      tag: a.tag || "SPONSORED",
-      title: a.title,
-      description: a.description || "",
-      link: isHttpUrl(a.link) ? a.link : "",
-    }));
-
-  // empty list -> add nothing
-  if (!valid.length) return;
-
-  ads.value = valid;
-  direction.value = "next";
-  currentSlide.value = 0;
-  trackAd(valid[0].id, "view");
-}
 
 /* drop an ad if its image cannot load */
 function onImageError(slide: Slide) {
-  if (!slide.id) return;
-  ads.value = ads.value.filter((a) => a.id !== slide.id);
+  removeAd(slide.id);
 }
 
 /* ---------------------------------------------------
-   TRACKING (fire and forget; never shows errors)
+   VIEW TRACKING
+   The page renders two carousels and hides one with CSS,
+   so only count a view when this carousel is on screen.
 --------------------------------------------------- */
-const seen = new Set<string>();
+const root = ref<HTMLElement | null>(null);
 
-function trackAd(id: string | undefined, event: "view" | "click") {
-  if (!id) return;
+const isVisible = () => !!root.value && root.value.offsetParent !== null;
 
-  const deviceId = getDeviceId();
-  if (!deviceId) return;
+const trackCurrentView = () => {
+  if (isVisible()) trackView(slides.value[currentSlide.value]?.id);
+};
 
-  if (event === "view") {
-    if (seen.has(id)) return;
-    seen.add(id);
-  }
-
-  useApiFetch(`/api/device/ads/${id}/${event}`, {
-    method: "POST",
-    headers: { "x-device-id": deviceId },
-  });
-}
-
+/* open an ad's link */
 async function openAd(slide: Slide) {
   if (!slide.id) return; // default slides are not clickable
 
-  trackAd(slide.id, "click");
+  trackClick(slide.id);
 
   if (!slide.link) return;
 
@@ -163,9 +103,20 @@ watch(
   }
 );
 
+// when a new set of ads arrives, start from the first ad
+watch(
+  () => ads.value.map((ad) => ad.id).join(","),
+  (ids) => {
+    if (!ids) return;
+    direction.value = "next";
+    currentSlide.value = 0;
+    trackCurrentView();
+  }
+);
+
 const showSlide = (index: number) => {
   currentSlide.value = index;
-  trackAd(slides.value[index]?.id, "view");
+  trackCurrentView();
 };
 
 const nextSlide = () => {
@@ -204,6 +155,7 @@ const stopAutoplay = () => {
 onMounted(() => {
   startAutoplay();
   loadAds();
+  trackCurrentView(); // ads already loaded by the other carousel
 });
 
 onBeforeUnmount(stopAutoplay);

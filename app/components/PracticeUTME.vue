@@ -143,7 +143,7 @@
         <!-- SUBJECT CARDS -->
         <section
           v-else
-          class="mt-2 grid grid-cols-1 gap-3 px-2 sm:grid-cols-2 sm:px-4 xl:grid-cols-3"
+          class="mt-2 grid grid-cols-1 gap-3 px-2 sm:grid-cols-3 sm:px-4 xl:grid-cols-3"
         >
           <article
             v-for="subject in filteredSubjects"
