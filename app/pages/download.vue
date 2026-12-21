@@ -8,7 +8,7 @@ const { downloadSoftware } = useSoftwareDownloads();
 const { platform } = useInstallPrompt();
 
 // Use "com.virex.cbt.debug" when testing the debug build on the emulator
-const APP_PACKAGE = "com.virex.cbt";
+const APP_PACKAGE = "com.virex.cbt.debug";
 const APP_HOST = "www.app.examtips.abanise.com";
 
 // Put your Windows download link here
@@ -108,7 +108,7 @@ function downloadDesktop() {
             class="flex items-center justify-center gap-2 rounded-xl border border-white/30 bg-white/10 px-5 py-4 text-sm font-semibold text-white"
           >
             <Icon name="lucide:external-link" class="h-4 w-4" />
-            I already have the app. Open it
+            I already  fdhave dssdsa the app. Open it
           </a>
         </template>
 
