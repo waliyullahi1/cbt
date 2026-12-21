@@ -108,7 +108,7 @@ function downloadDesktop() {
             class="flex items-center justify-center gap-2 rounded-xl border border-white/30 bg-white/10 px-5 py-4 text-sm font-semibold text-white"
           >
             <Icon name="lucide:external-link" class="h-4 w-4" />
-            I already  fdhave dssdsa the app. Open it
+            I already the app. Open it
           </a>
         </template>
 
