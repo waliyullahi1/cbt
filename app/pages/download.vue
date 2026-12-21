@@ -8,8 +8,11 @@ const { downloadSoftware } = useSoftwareDownloads();
 const { platform } = useInstallPrompt();
 
 // Use "com.virex.cbt.debug" when testing the debug build on the emulator
-const APP_PACKAGE = "com.virex.cbt.debug";
+const APP_PACKAGE = "com.virex.cbt";
 const APP_HOST = "www.app.examtips.abanise.com";
+
+// Shown straight away. The API link replaces it when it arrives.
+const DEFAULT_APK_URL = "https://YOUR-DOWNLOAD-LINK/examtips.apk"; // put your real APK link here
 
 // Put your Windows download link here
 const DESKTOP_URL = "https://www.examtips.abanise.com/";
@@ -18,6 +21,29 @@ const DESKTOP_URL = "https://www.examtips.abanise.com/";
 const next = computed(() => {
   const value = String(route.query.next || "/");
   return value.startsWith("/") && !value.startsWith("//") ? value : "/";
+});
+
+// null = still checking, true = app installed, false = not installed
+const appInstalled = ref<boolean | null>(null);
+
+onMounted(async () => {
+  try {
+    const nav = navigator as any;
+    if (!nav.getInstalledRelatedApps) {
+      appInstalled.value = false;
+      return;
+    }
+    const apps = await Promise.race([
+      nav.getInstalledRelatedApps(),
+      // never wait more than 2 seconds
+      new Promise((resolve) => setTimeout(() => resolve([]), 2000)),
+    ]);
+    appInstalled.value = (apps as any[]).some(
+      (a) => a.platform === "play" && a.id === APP_PACKAGE,
+    );
+  } catch {
+    appInstalled.value = false;
+  }
 });
 
 // Latest Android APK from your backend (lazy: the page shows straight away)
@@ -39,8 +65,12 @@ const { data: latestRelease } = useLazyAsyncData<{
   { server: false, default: () => null },
 );
 
+// API link first, then config, then the built-in default (never empty)
 const androidLink = computed(
-  () => latestRelease.value?.apkUrl || (config.public.apkUrl as string) || "",
+  () =>
+    latestRelease.value?.apkUrl ||
+    (config.public.apkUrl as string) ||
+    DEFAULT_APK_URL,
 );
 const androidVersion = computed(() => latestRelease.value?.versionName || "");
 const desktopLink = computed(
@@ -83,33 +113,50 @@ function downloadDesktop() {
       </h1>
 
       <p class="mx-auto mt-4 max-w-sm text-sm leading-7 text-slate-300">
-        To open this page you need the app. Tap the button below to download
-        it.
+        <template v-if="platform === 'android' && appInstalled">
+          The app is installed. Tap the button below to open this page in it.
+        </template>
+        <template v-else>
+          To open this page you need the app. Tap the button below to download
+          it.
+        </template>
       </p>
 
       <div class="mt-8 space-y-3">
         <!-- ANDROID -->
         <template v-if="platform === 'android'">
-          <button
-            type="button"
-            :disabled="!androidLink"
-            class="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0794bd] px-5 py-4 font-semibold text-white shadow-lg disabled:opacity-60"
-            @click="downloadAndroid"
-          >
-            <Icon name="lucide:download" class="h-5 w-5" />
-            {{ androidLink ? "Download Android App" : "Loading link..." }}
-            <span v-if="androidVersion" class="text-xs opacity-80">
-              v{{ androidVersion }}
-            </span>
-          </button>
-
+          <!-- App is installed: show Open only -->
           <a
+            v-if="appInstalled"
             :href="openInApp"
-            class="flex items-center justify-center gap-2 rounded-xl border border-white/30 bg-white/10 px-5 py-4 text-sm font-semibold text-white"
+            class="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0794bd] px-5 py-4 font-semibold text-white shadow-lg"
           >
-            <Icon name="lucide:external-link" class="h-4 w-4" />
-            I already the app. Open it
+            <Icon name="lucide:external-link" class="h-5 w-5" />
+            Open in ExamTips app
           </a>
+
+          <!-- Not installed (or not sure): show Download -->
+          <template v-else>
+            <button
+              type="button"
+              class="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0794bd] px-5 py-4 font-semibold text-white shadow-lg"
+              @click="downloadAndroid"
+            >
+              <Icon name="lucide:download" class="h-5 w-5" />
+              Download Android App
+              <span v-if="androidVersion" class="text-xs opacity-80">
+                v{{ androidVersion }}
+              </span>
+            </button>
+
+            <!-- backup, in case detection is wrong -->
+            <a
+              :href="openInApp"
+              class="block text-sm font-medium text-slate-300 underline"
+            >
+              I already have the app. Open it
+            </a>
+          </template>
         </template>
 
         <!-- LAPTOP / DESKTOP -->
