@@ -16,6 +16,8 @@ export default defineNuxtConfig({
 
   ssr: false,
 
+  // Static output: there is no server in production, so the Android
+  // assetlinks.json lives in public/.well-known/ (not in a server handler)
   nitro: { preset: "static" },
 
   css: ["~/assets/css/main.css", "katex/dist/katex.min.css"],
@@ -63,61 +65,65 @@ export default defineNuxtConfig({
       ],
     },
 
-   workbox: {
-  // 1) "db" removed: databases are no longer precached by the service worker
-  globPatterns: [
-    "**/*.{html,js,css,wasm,json,ico,png,svg,jpg,jpeg,webp,avif,woff,woff2,ttf,webmanifest}",
-  ],
+    workbox: {
+      // 1) "db" removed: databases are no longer precached by the service worker
+      globPatterns: [
+        "**/*.{html,js,css,wasm,json,ico,png,svg,jpg,jpeg,webp,avif,woff,woff2,ttf,webmanifest}",
+      ],
 
-  // 2) never precache anything in /db/ (add more files there any time, no config change)
-  globIgnores: ["**/db/**"],
+      // 2) never precache anything in /db/ (add more files there any time, no config change)
+      //    and never precache the Android app-links file
+      globIgnores: ["**/db/**", "**/.well-known/**"],
 
-  maximumFileSizeToCacheInBytes: 50 * 1024 * 1024,
-  cleanupOutdatedCaches: true,
-  skipWaiting: true,
-  clientsClaim: true,
-  navigateFallback: "/200.html",
+      maximumFileSizeToCacheInBytes: 50 * 1024 * 1024,
+      cleanupOutdatedCaches: true,
+      skipWaiting: true,
+      clientsClaim: true,
+      navigateFallback: "/200.html",
 
-  runtimeCaching: [
-    // 3) the version file is always fetched from the network
-    {
-      urlPattern: ({ url }) =>
-        url.origin === self.location.origin &&
-        url.pathname === "/db/db-version.json",
-      handler: "NetworkOnly",
+      // Never answer /.well-known/* (assetlinks.json) with the app's HTML page
+      navigateFallbackDenylist: [/^\/\.well-known\//],
+
+      runtimeCaching: [
+        // 3) the version file is always fetched from the network
+        {
+          urlPattern: ({ url }) =>
+            url.origin === self.location.origin &&
+            url.pathname === "/db/db-version.json",
+          handler: "NetworkOnly",
+        },
+
+        // 4) the old CacheFirst route for /db/*.db is deleted;
+        //    useDbUpdater (below) stores the databases in IndexedDB instead
+
+        {
+          urlPattern: ({ request }) => request.mode === "navigate",
+          handler: "NetworkFirst",
+          options: {
+            cacheName: "examtips-pages-v2",
+            networkTimeoutSeconds: 5,
+          },
+        },
+        {
+          urlPattern: ({ request }) => request.destination === "image",
+          handler: "StaleWhileRevalidate",
+          options: {
+            cacheName: "examtips-images-v2",
+            expiration: { maxEntries: 300, maxAgeSeconds: 60 * 60 * 24 * 30 },
+            cacheableResponse: { statuses: [0, 200] },
+          },
+        },
+        {
+          urlPattern: ({ request }) => request.destination === "font",
+          handler: "CacheFirst",
+          options: {
+            cacheName: "examtips-fonts",
+            expiration: { maxEntries: 50, maxAgeSeconds: 60 * 60 * 24 * 365 },
+            cacheableResponse: { statuses: [0, 200] },
+          },
+        },
+      ],
     },
-
-    // 4) the old CacheFirst route for /db/*.db is deleted;
-    //    useDbUpdater (below) stores the databases in IndexedDB instead
-
-    {
-      urlPattern: ({ request }) => request.mode === "navigate",
-      handler: "NetworkFirst",
-      options: {
-        cacheName: "examtips-pages-v2",
-        networkTimeoutSeconds: 5,
-      },
-    },
-    {
-      urlPattern: ({ request }) => request.destination === "image",
-      handler: "StaleWhileRevalidate",
-      options: {
-        cacheName: "examtips-images-v2",
-        expiration: { maxEntries: 300, maxAgeSeconds: 60 * 60 * 24 * 30 },
-        cacheableResponse: { statuses: [0, 200] },
-      },
-    },
-    {
-      urlPattern: ({ request }) => request.destination === "font",
-      handler: "CacheFirst",
-      options: {
-        cacheName: "examtips-fonts",
-        expiration: { maxEntries: 50, maxAgeSeconds: 60 * 60 * 24 * 365 },
-        cacheableResponse: { statuses: [0, 200] },
-      },
-    },
-  ],
-},
   },
 
   app: {
@@ -171,7 +177,6 @@ export default defineNuxtConfig({
       include: [
         "dompurify",
         "sql.js",
-   
         "@meforma/vue-toaster",
         "@tauri-apps/api/core",
         "@tauri-apps/api/window",
