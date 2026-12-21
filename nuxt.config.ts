@@ -66,7 +66,7 @@ export default defineNuxtConfig({
    workbox: {
   // 1) "db" removed: databases are no longer precached by the service worker
   globPatterns: [
-    "**/*.{js,css,ico,png,svg,jpg,jpeg,webp,avif,woff,woff2,ttf,webmanifest}",
+    "**/*.{html,js,css,wasm,json,ico,png,svg,jpg,jpeg,webp,avif,woff,woff2,ttf,webmanifest}",
   ],
 
   // 2) never precache anything in /db/ (add more files there any time, no config change)
@@ -76,7 +76,7 @@ export default defineNuxtConfig({
   cleanupOutdatedCaches: true,
   skipWaiting: true,
   clientsClaim: true,
-  navigateFallback: null,
+  navigateFallback: "/200.html",
 
   runtimeCaching: [
     // 3) the version file is always fetched from the network
@@ -170,6 +170,8 @@ export default defineNuxtConfig({
       entries: ["**/*.vue"],
       include: [
         "dompurify",
+        "sql.js",
+   
         "@meforma/vue-toaster",
         "@tauri-apps/api/core",
         "@tauri-apps/api/window",
@@ -177,7 +179,6 @@ export default defineNuxtConfig({
         "@tauri-apps/api/path",
         "@tauri-apps/plugin-store",
         "@tauri-apps/plugin-fs",
-        "@tauri-apps/plugin-sql",
         "@tauri-apps/plugin-http",
         "tauri-plugin-keyring-store-api",
         "highlight.js/lib/common",

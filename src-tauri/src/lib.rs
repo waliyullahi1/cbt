@@ -31,6 +31,8 @@ fn show_main_window(app: tauri::AppHandle) -> Result<(), String> {
 pub fn run() {
     let builder = tauri::Builder::default()
 
+        .plugin(tauri_plugin_sql::Builder::new().build())
+
         .plugin(tauri_plugin_http::init())
 
         // ==========================================
@@ -59,23 +61,15 @@ pub fn run() {
         ;
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    let builder = builder.plugin(
-            tauri_plugin_single_instance::init(
-                |app, _args, _cwd| {
-                    println!(
-                        "Abanise CBT is already running."
-                    );
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        println!("Abanise CBT is already running.");
 
-                    // Focus existing main window
-                    if let Some(main) =
-                        app.get_webview_window("main")
-                    {
-                        let _ = main.show();
-                        let _ = main.set_focus();
-                    }
-                },
-            ),
-        );
+        // Focus existing main window
+        if let Some(main) = app.get_webview_window("main") {
+            let _ = main.show();
+            let _ = main.set_focus();
+        }
+    }));
 
     builder
         // ==========================================
@@ -83,7 +77,7 @@ pub fn run() {
         // ==========================================
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_http::init())
-         .plugin(tauri_plugin_os::init())
+        .plugin(tauri_plugin_os::init())
         // ==========================================
         // LOGGING
         // ==========================================
@@ -92,38 +86,20 @@ pub fn run() {
                 .level(log::LevelFilter::Info)
                 .build(),
         )
-
         // ==========================================
         // STORE
         // ==========================================
-        .plugin(
-            tauri_plugin_store::Builder::default()
-                .build(),
-        )
-
-        // ==========================================
-        // SQLITE
-        // ==========================================
-        .plugin(
-            tauri_plugin_sql::Builder::default()
-                .build(),
-        )
-
+        .plugin(tauri_plugin_store::Builder::default().build())
         // ==========================================
         // COMMANDS
         // ==========================================
-        .invoke_handler(
-            tauri::generate_handler![
-                commands::get_device_id,
-                show_main_window,
-            ],
-        )
-
+        .invoke_handler(tauri::generate_handler![
+            commands::get_device_id,
+            show_main_window,
+        ])
         // ==========================================
         // RUN
         // ==========================================
         .run(tauri::generate_context!())
-        .expect(
-            "error while running Tauri application",
-        );
+        .expect("error while running Tauri application");
 }

@@ -6,6 +6,7 @@
 .cache
 dist
 config/firebase-service-account.json
+nuxt.config.ts
 # Node dependencies
 node_modules
 

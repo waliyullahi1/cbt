@@ -566,7 +566,8 @@
     />
   </div>
 </template>
-<script setup>
+ <script setup>
+
 import { ref, computed, watch, onMounted } from "vue";
 import subjectsdetails from "~/data/subjectdetail.js";
 import { isSoftwareActivated } from "~/composables/useSoftwareSecurity";
@@ -633,6 +634,9 @@ const PASSAGE_TOPICS = [COMPREHENSION_TOPIC, CLOZE_TOPIC];
 
 const isEnglish = (subject) =>
   normalizeSubjectId(subject.id) === "english-language";
+
+// Set to false to silence the timing logs once you are done measuring
+const DEBUG_TIMING = true;
 
 /*
 |--------------------------------------------------------------------------
@@ -788,13 +792,54 @@ const shuffleOptions = ref(true);
 |--------------------------------------------------------------------------
 */
 
-// const getSubjectDetails = (subject) => {
-//   return subjectsdetails.find((item) => item.id === subject.id);
-// };
+const getSubjectDetails = (subject) => {
+  return subjectsdetails.find((item) => item.id === subject.id);
+};
 
-// The year a subject starts with: English 2027, everything else 2026.
+// Years shown in the dropdown. Uses the same constants as the year rules above.
+const getAvailableYears = (subject) => {
+  const years = getSubjectDetails(subject)?.years ?? [];
+  const latestAllowed = isEnglish(subject) ? ENGLISH_YEAR : OTHER_YEAR;
+
+  return years
+    .filter((year) => Number(year) <= latestAllowed)
+    .sort((a, b) => Number(b) - Number(a));
+};
+
+// The year a subject starts with.
 // If that year is not in the subject's year list, use its latest year.
+const defaultYearFor = (subject) => {
+  const years = getSubjectDetails(subject)?.years || [];
+  const wanted = isEnglish(subject) ? ENGLISH_YEAR : OTHER_YEAR;
 
+  const match = years.find((year) => String(year) === String(wanted));
+  if (match !== undefined) return match;
+
+  return years.at(-1) ?? "all";
+};
+
+/*
+|--------------------------------------------------------------------------
+| Topic cache
+|--------------------------------------------------------------------------
+| getTopicsBySubject used to be called again and again. Now each subject's
+| topic list is fetched once and reused (the in-flight promise is cached too,
+| so parallel callers share one request).
+|--------------------------------------------------------------------------
+*/
+
+const topicsCache = new Map();
+
+const getCachedTopics = (subjectId) => {
+  if (!topicsCache.has(subjectId)) {
+    const request = getTopicsBySubject(subjectId).catch((error) => {
+      topicsCache.delete(subjectId); // don't cache failures
+      throw error;
+    });
+    topicsCache.set(subjectId, request);
+  }
+  return topicsCache.get(subjectId);
+};
 
 /*
 |--------------------------------------------------------------------------
@@ -933,7 +978,7 @@ const openTopicModal = async (subject) => {
   activeSubject.value = subject;
 
   try {
-    const list = await getTopicsBySubject(subject.id);
+    const list = await getCachedTopics(subject.id);
     activeSubjectTopics.value = list.map((item) => item.topic);
   } catch (error) {
     console.error("Failed to load topics:", error);
@@ -1031,7 +1076,6 @@ const yearOf = (subject) =>
 const strictYear = (subject) => isEnglish(subject) && yearOf(subject) !== null;
 
 // Free users can never get past years: "all" becomes the subject's year
-// (English 2027, other subjects 2026)
 const freeYearOf = (subject) => {
   const year = yearOf(subject);
   if (year !== null) return year;
@@ -1088,14 +1132,14 @@ const pickPassageUnits = async ({ subject, wanted, year, borrowYears }) => {
     }
   };
 
-  const fetchSets = async (job, count) => {
+  const fetchSets = async (job, count, exclude = []) => {
     let sets = await getPassageSets({
       subject: subject.id,
       type: job.type,
       count,
       year,
       minQuestions: job.minQuestions,
-      excludeIds: usedPassages,
+      excludeIds: [...usedPassages, ...exclude],
     });
 
     // Not enough in that year: borrow from other years (subscribers only)
@@ -1106,7 +1150,11 @@ const pickPassageUnits = async ({ subject, wanted, year, borrowYears }) => {
         count: count - sets.length,
         year: null,
         minQuestions: job.minQuestions,
-        excludeIds: [...usedPassages, ...sets.map((set) => set.passageId)],
+        excludeIds: [
+          ...usedPassages,
+          ...exclude,
+          ...sets.map((set) => set.passageId),
+        ],
       });
 
       sets = [...sets, ...more];
@@ -1115,9 +1163,14 @@ const pickPassageUnits = async ({ subject, wanted, year, borrowYears }) => {
     return sets;
   };
 
-  for (const job of shuffleArray(jobs)) {
-    addSets(await fetchSets(job, job.count));
-  }
+  // Comprehension and cloze are different passage types, so they can be
+  // fetched at the same time. They are then added in a random order.
+  const shuffledJobs = shuffleArray(jobs);
+  const fetched = await Promise.all(
+    shuffledJobs.map((job) => fetchSets(job, job.count))
+  );
+
+  fetched.forEach((sets) => addSets(sets));
 
   // Only passage topics were chosen and extra passages are allowed:
   // keep adding passages until the exam is full
@@ -1140,7 +1193,8 @@ const pickPassageUnits = async ({ subject, wanted, year, borrowYears }) => {
 
 // ---------- normal questions ----------
 
-// Round-robin over topics, 2-3 questions per visit, until wanted is reached
+// One request per topic, ALL AT ONCE. Then pick locally, round-robin,
+// 2-3 questions per topic per visit, until wanted is reached.
 const fillFromTopics = async ({
   subject,
   topics,
@@ -1150,36 +1204,44 @@ const fillFromTopics = async ({
   usedIds,
   excludePassages,
 }) => {
-  let activeTopics = shuffleArray(topics);
+  if (picked.length >= wanted || topics.length === 0) return;
 
-  while (picked.length < wanted && activeTopics.length > 0) {
-    const stillHasQuestions = [];
+  const results = await Promise.all(
+    topics.map((topic) =>
+      getQuestions({
+        subject: subject.id,
+        year,
+        topic,
+        limit: wanted + usedIds.size, // enough even if some are already picked
+        excludePassages,
+      })
+        .then((rows) => shuffleArray(rows ?? []))
+        .catch((error) => {
+          console.error("Failed to load topic:", topic, error);
+          return [];
+        })
+    )
+  );
 
-    for (const topic of activeTopics) {
+  let pools = shuffleArray(results.filter((pool) => pool.length));
+
+  while (picked.length < wanted && pools.length > 0) {
+    for (const pool of pools) {
       if (picked.length >= wanted) break;
 
-      const take = Math.min(randomBetween(2, 3), wanted - picked.length);
+      let take = randomBetween(2, 3);
 
-      const rows =
-        (await getQuestions({
-          subject: subject.id,
-          year,
-          topic,
-          limit: take + usedIds.size, // over-fetch, some may be picked already
-          excludePassages,
-        })) ?? [];
+      while (take > 0 && pool.length > 0 && picked.length < wanted) {
+        const q = pool.shift();
+        if (usedIds.has(qid(q))) continue;
 
-      const fresh = rows.filter((q) => !usedIds.has(qid(q))).slice(0, take);
-
-      for (const q of fresh) {
         usedIds.add(qid(q));
         picked.push(q);
+        take--;
       }
-
-      if (fresh.length === take) stillHasQuestions.push(topic);
     }
 
-    activeTopics = shuffleArray(stillHasQuestions);
+    pools = pools.filter((pool) => pool.length > 0);
   }
 };
 
@@ -1228,7 +1290,7 @@ const pickSubscribedSingles = async (subject, wanted) => {
   let topics = chosenTopics;
 
   if (topics.length === 0) {
-    const list = await getTopicsBySubject(subject.id);
+    const list = await getCachedTopics(subject.id);
     topics = dropPassageTopics(list.map((t) => t.topic));
   }
 
@@ -1285,17 +1347,10 @@ const pickSubscribedUnits = async (subject, wanted) => {
   const singles =
     remaining > 0 ? await pickSubscribedSingles(subject, remaining) : [];
 
-  console.log("[exam pick]", subject.id, {
-    selectedYear: subject.year,
-    wanted,
-    passages: passageUnits.length,
-    got: unitsSize(passageUnits) + singles.length,
-  });
-
   return [...passageUnits, ...toUnits(singles)];
 };
 
-// Free: one fixed year only (English 2027, others 2026), never add more
+// Free: one fixed year only, never add more
 const pickFreeUnits = async (subject, wanted) => {
   const english = isEnglish(subject);
   const year = freeYearOf(subject);
@@ -1343,6 +1398,8 @@ const startExam = async () => {
   isStarting.value = true;
 
   try {
+    if (DEBUG_TIMING) console.time("startExam total");
+
     refreshSubscription();
     const subscribed = isSubscribed.value;
 
@@ -1355,32 +1412,42 @@ const startExam = async () => {
       shuffleOptions: shuffleOptions.value,
     };
 
-    const examQuestions = [];
-    let requested = 0;
+    // All subjects are picked at the same time
+    const perSubject = await Promise.all(
+      selectedSubjects.value.map(async (subject) => {
+        const wanted = Number(subject.questions) || 0;
+        const label = `pick ${subject.id}`;
 
-    for (const subject of selectedSubjects.value) {
-      const wanted = Number(subject.questions) || 0;
-      requested += wanted;
+        if (DEBUG_TIMING) console.time(label);
 
-      let units = subscribed
-        ? await pickSubscribedUnits(subject, wanted)
-        : await pickFreeUnits(subject, wanted);
+        let units = subscribed
+          ? await pickSubscribedUnits(subject, wanted)
+          : await pickFreeUnits(subject, wanted);
 
-      // shuffle whole units, so passage questions stay together
-      if (shuffleQuestions.value) {
-        units = shuffleArray(units);
-      }
+        if (DEBUG_TIMING) console.timeEnd(label);
 
-      let subjectQuestions = units.flat();
+        // shuffle whole units, so passage questions stay together
+        if (shuffleQuestions.value) {
+          units = shuffleArray(units);
+        }
 
-      if (shuffleOptions.value) {
-        subjectQuestions = subjectQuestions.map((question) =>
-          shuffleQuestionOptions(question)
-        );
-      }
+        let questions = units.flat();
 
-      examQuestions.push(...subjectQuestions);
-    }
+        if (shuffleOptions.value) {
+          questions = questions.map((question) =>
+            shuffleQuestionOptions(question)
+          );
+        }
+
+        return { questions, wanted };
+      })
+    );
+
+    // Promise.all keeps the order of selectedSubjects
+    const examQuestions = perSubject.flatMap((item) => item.questions);
+    const requested = perSubject.reduce((sum, item) => sum + item.wanted, 0);
+
+    if (DEBUG_TIMING) console.timeEnd("startExam total");
 
     if (examQuestions.length === 0) {
       if (!subscribed) {
@@ -1405,7 +1472,9 @@ const startExam = async () => {
       return;
     }
 
+    if (DEBUG_TIMING) console.time("navigate to /exam");
     await navigateTo("/exam");
+    if (DEBUG_TIMING) console.timeEnd("navigate to /exam");
   } catch (error) {
     console.error("Failed to start exam:", error);
     alert(
@@ -1416,35 +1485,6 @@ const startExam = async () => {
   } finally {
     isStarting.value = false;
   }
-};
-
-
-const getSubjectDetails = (subject) => {
-  return subjectsdetails.find((item) => item.id === subject.id);
-};
-
-const getAvailableYears = (subject) => {
-  const years = getSubjectDetails(subject)?.years ?? [];
-
-  const startYear = isEnglish(subject) ? 2027 : 2026;
-  console.log(isEnglish(subject) ? 2027 : 2026, 'zcxzcxczxczxczxczxczxcz')
-  console.log(startYear, 'zcdzxcxxxxxxxxxxxxxxxxxxxxxxxxxzcxczx');
-  
-  return years
-    .filter((year) => Number(year) <= startYear)
-    .sort((a, b) => Number(b) - Number(a));
-};
-
-// The year a subject starts with.
-const defaultYearFor = (subject) => {
-  console.log(subject?.name, getSubjectDetails(subject)?.years, 'fddfgdgfgdfgdfgdfgdfgdfgdfgdfgdfg')
-  const years = getSubjectDetails(subject)?.years || [];
-  const wanted = isEnglish(subject) ? ENGLISH_YEAR : OTHER_YEAR;
-
-  const match = years.find((year) => String(year) === String(wanted));
-  if (match !== undefined) return match;
-
-  return years.at(-1) ?? "all";
 };
 
 /*
@@ -1523,8 +1563,8 @@ onMounted(() => {
 
   fetchSubjects();
 });
-</script>
 
+</script>
 <style scoped>
 /* Responsive, app-like layout polish for phones, tablets and desktop. */
 :deep(*) {

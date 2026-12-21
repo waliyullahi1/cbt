@@ -35,32 +35,10 @@ type RemoteDb = {
 }
 
 type DatabaseMessage =
-  | {
-      type: 'exists'
-      name: string
-    }
-  | {
-      type: 'install'
-      name: string
-      bytes: ArrayBuffer
-      replace: boolean
-    }
-  | {
-      type: 'sync-bundled'
-      name: string
-    }
-  | {
-      type: 'select'
-      name: string
-      sql: string
-      params?: unknown[]
-    }
-  | {
-      type: 'execute'
-      name: string
-      sql: string
-      params?: unknown[]
-    }
+  | { type: 'exists'; name: string }
+  | { type: 'install'; name: string; bytes: ArrayBuffer; replace: boolean }
+  | { type: 'select'; name: string; sql: string; params?: unknown[] }
+  | { type: 'execute'; name: string; sql: string; params?: unknown[] }
 
 // ==================================================
 // WORKER STATE
@@ -110,9 +88,7 @@ function getWorker(): Worker {
     },
   )
 
-  instance.onmessage = (
-    event: MessageEvent<WorkerResponse>,
-  ) => {
+  instance.onmessage = (event: MessageEvent<WorkerResponse>) => {
     const { id, result, error } = event.data
 
     const call = pending.get(id)
@@ -129,19 +105,13 @@ function getWorker(): Worker {
   }
 
   instance.onerror = (event: ErrorEvent) => {
-    const error = new Error(
-      event.message || 'SQLite worker failed.',
-    )
-
-    destroyWorker(error)
+    destroyWorker(new Error(event.message || 'SQLite worker failed.'))
   }
 
   instance.onmessageerror = () => {
-    const error = new Error(
-      'Could not read a message from the SQLite worker.',
+    destroyWorker(
+      new Error('Could not read a message from the SQLite worker.'),
     )
-
-    destroyWorker(error)
   }
 
   worker = instance
@@ -160,27 +130,14 @@ function send<T>(
   return new Promise<T>((resolve, reject) => {
     const id = nextId++
 
-    pending.set(id, {
-      resolve,
-      reject,
-    })
+    pending.set(id, { resolve, reject })
 
     try {
-      getWorker().postMessage(
-        {
-          id,
-          ...msg,
-        },
-        transfer,
-      )
+      getWorker().postMessage({ id, ...msg }, transfer)
     } catch (error) {
       pending.delete(id)
 
-      reject(
-        error instanceof Error
-          ? error
-          : new Error(String(error)),
-      )
+      reject(error instanceof Error ? error : new Error(String(error)))
     }
   })
 }
@@ -189,35 +146,26 @@ function send<T>(
 // OPEN WEB DATABASE
 // ==================================================
 
-export function openWebDatabase(
-  name: string,
-): WebDatabase {
+export function openWebDatabase(rawName: string): WebDatabase {
+  // Old "bundled-questions.db" names now open the same writable file
+  const name = rawName.replace(/^bundled-/, '')
+
   return {
-    select: <T = any>(
-      sql: string,
-      params: unknown[] = [],
-    ) => {
-      return send<T>({
-        type: 'select',
-        name,
-        sql,
-        params,
-      })
+    select: <T = any>(sql: string, params: unknown[] = []) => {
+      return send<T>({ type: 'select', name, sql, params })
     },
 
-    execute: (
-      sql: string,
-      params: unknown[] = [],
-    ) => {
-      return send<{
+    execute: async (sql: string, params: unknown[] = []) => {
+      const result = await send<{
         rowsAffected: number
         lastInsertId: number | null
-      }>({
-        type: 'execute',
-        name,
-        sql,
-        params,
-      })
+        changed: boolean
+      }>({ type: 'execute', name, sql, params })
+
+      // Remember the edit so an update does not overwrite it
+      if (result.changed) markEdited(name, true)
+
+      return result
     },
   }
 }
@@ -236,6 +184,9 @@ const BUNDLED_DATABASES = [
 // Per-database versions installed on this device: { "questions.db": "a3f9c21b7e04" }
 const VERSIONS_KEY = 'examtips-db-versions'
 
+// Databases this device has changed: { "questions.db": true }
+const EDITED_KEY = 'examtips-db-edited'
+
 let installationPromise: Promise<void> | null = null
 
 // ==================================================
@@ -247,10 +198,7 @@ function readInstalledVersions(): Record<string, string> {
     const raw = localStorage.getItem(VERSIONS_KEY)
     return raw ? JSON.parse(raw) : {}
   } catch (error) {
-    console.warn(
-      'Could not read database versions:',
-      error,
-    )
+    console.warn('Could not read database versions:', error)
 
     return {}
   }
@@ -262,10 +210,25 @@ function saveInstalledVersion(name: string, version: string): void {
     versions[name] = version
     localStorage.setItem(VERSIONS_KEY, JSON.stringify(versions))
   } catch (error) {
-    console.warn(
-      'Could not save database version:',
-      error,
-    )
+    console.warn('Could not save database version:', error)
+  }
+}
+
+function readEdited(): Record<string, boolean> {
+  try {
+    return JSON.parse(localStorage.getItem(EDITED_KEY) || '{}')
+  } catch {
+    return {}
+  }
+}
+
+function markEdited(name: string, value: boolean): void {
+  try {
+    const edited = readEdited()
+    edited[name] = value
+    localStorage.setItem(EDITED_KEY, JSON.stringify(edited))
+  } catch (error) {
+    console.warn('Could not save edit flag:', error)
   }
 }
 
@@ -290,21 +253,16 @@ async function fetchRemoteVersions(): Promise<Record<string, RemoteDb> | null> {
 // ==================================================
 
 // appVersion is only a fallback version when db-version.json cannot be read.
-export function installWebDatabases(
-  appVersion: string,
-): Promise<void> {
+export function installWebDatabases(appVersion: string): Promise<void> {
   if (typeof window === 'undefined') {
-    return Promise.reject(
-      new Error('Browser environment required.'),
-    )
+    return Promise.reject(new Error('Browser environment required.'))
   }
 
   if (!installationPromise) {
-    installationPromise = installDatabases(appVersion)
-      .catch((error) => {
-        installationPromise = null
-        throw error
-      })
+    installationPromise = installDatabases(appVersion).catch((error) => {
+      installationPromise = null
+      throw error
+    })
   }
 
   return installationPromise
@@ -314,9 +272,7 @@ export function installWebDatabases(
 // ACTUAL INSTALLATION PROCESS
 // ==================================================
 
-async function installDatabases(
-  appVersion: string,
-): Promise<void> {
+async function installDatabases(appVersion: string): Promise<void> {
   const remoteVersions = await fetchRemoteVersions()
   const installedVersions = readInstalledVersions()
 
@@ -327,42 +283,37 @@ async function installDatabases(
 
     console.info(`[ExamTips DB] Checking ${name}`)
 
-    // ----------------------------------------------
     // 1. Is it already installed, and is it current?
-    // ----------------------------------------------
-
-    const installed = await send<boolean>({
-      type: 'exists',
-      name,
-    })
+    const installed = await send<boolean>({ type: 'exists', name })
 
     const upToDate =
       installed && installedVersions[name] === targetVersion
 
     // Reuse when current, or when the version file cannot be reached (offline)
     if (installed && (upToDate || !remoteVersions)) {
-      console.info(
-        `[ExamTips DB] Reusing existing ${name}`,
-      )
+      console.info(`[ExamTips DB] Reusing existing ${name}`)
 
       continue
     }
 
-    // ----------------------------------------------
-    // 2. Download the new version
-    // ----------------------------------------------
+    // Never overwrite a database that has local edits
+    if (installed && readEdited()[name]) {
+      console.info(`[ExamTips DB] Keeping edited ${name}`)
 
+      continue
+    }
+
+    // 2. Download the new version
     try {
       console.info(
         `[ExamTips DB] Downloading ${name} (${targetVersion})`,
       )
 
+      const file = remote?.file ?? name
+
       const response = await fetch(
-        `/db/${name}?v=${targetVersion}`,
-        {
-          method: 'GET',
-          cache: 'no-store',
-        },
+        `/db/${file}?v=${targetVersion}`,
+        { method: 'GET', cache: 'no-store' },
       )
 
       if (!response.ok) {
@@ -372,79 +323,58 @@ async function installDatabases(
       }
 
       const bytes = await response.arrayBuffer()
+      const size = bytes.byteLength
 
-      if (bytes.byteLength === 0) {
+      if (size === 0) {
         throw new Error(`${name} is empty.`)
       }
 
       // Never replace a good database with a broken download
-      if (remote?.size && bytes.byteLength !== remote.size) {
+      if (remote?.size && size !== remote.size) {
         throw new Error(`${name} download is incomplete.`)
       }
 
       console.info(
-        `[ExamTips DB] Downloaded ${name}: ${(
-          bytes.byteLength / 1024 / 1024
-        ).toFixed(2)} MB`,
+        `[ExamTips DB] Downloaded ${name}: ${(size / 1024 / 1024).toFixed(2)} MB`,
       )
 
-      // --------------------------------------------
-      // 3. Install into OPFS (replaces the old copy)
-      // --------------------------------------------
+      // An edit may have happened while downloading
+      if (installed && readEdited()[name]) continue
 
+      // 3. Install into OPFS (replaces the old copy)
       await send<{ installed: boolean }>(
-        {
-          type: 'install',
-          name,
-          bytes,
-          replace: installed,
-        },
+        { type: 'install', name, bytes, replace: installed },
         [bytes],
       )
 
       // Save the version only after this database installed successfully
       saveInstalledVersion(name, targetVersion)
 
-      console.info(
-        `[ExamTips DB] Installed ${name}`,
-      )
+      console.info(`[ExamTips DB] Installed ${name}`)
     } catch (error) {
-      console.error(
-        `[ExamTips DB] Failed to install ${name}`,
-        error,
-      )
+      console.error(`[ExamTips DB] Failed to install ${name}`, error)
 
       // Preserve a previously installed database.
       if (installed) {
-        console.warn(
-          `[ExamTips DB] Keeping existing ${name}`,
-        )
+        console.warn(`[ExamTips DB] Keeping existing ${name}`)
 
         continue
       }
 
       throw new Error(
         `Unable to install ${name}. ${
-          error instanceof Error
-            ? error.message
-            : String(error)
+          error instanceof Error ? error.message : String(error)
         }`,
       )
     }
   }
 
-  // ----------------------------------------------
   // 4. Request persistent browser storage
-  // ----------------------------------------------
-
   try {
     if (navigator.storage?.persist) {
-      const persistent =
-        await navigator.storage.persist()
+      const persistent = await navigator.storage.persist()
 
-      console.info(
-        `[ExamTips DB] Persistent storage: ${persistent}`,
-      )
+      console.info(`[ExamTips DB] Persistent storage: ${persistent}`)
     }
   } catch (error) {
     console.warn(
@@ -455,31 +385,28 @@ async function installDatabases(
 }
 
 // ==================================================
-// REFRESH DATABASES WHILE THE APP IS OPEN
+// REFRESH AND RESET
 // ==================================================
 
-// Call this when the app returns to the foreground. It installs new
-// versions of the OPFS copies and refreshes any open "bundled-" databases.
+// Call this when the app returns to the foreground.
 export async function refreshWebDatabases(
   appVersion = 'unversioned',
 ): Promise<void> {
-  if (isTauriApp()) return
-
   await installDatabases(appVersion)
+}
 
-  for (const name of BUNDLED_DATABASES) {
-    try {
-      await send<{ updated: boolean }>({
-        type: 'sync-bundled',
-        name,
-      })
-    } catch (error) {
-      console.warn(
-        `[ExamTips DB] Could not refresh bundled ${name}:`,
-        error,
-      )
-    }
+// Throws away local edits and downloads the server copy again.
+export async function resetWebDatabase(
+  name: (typeof BUNDLED_DATABASES)[number],
+  appVersion = 'unversioned',
+): Promise<void> {
+  if (!(await fetchRemoteVersions())) {
+    throw new Error('Connect to the internet to reset the database.')
   }
+
+  markEdited(name, false)
+  saveInstalledVersion(name, '') // forces a new download
+  await installDatabases(appVersion)
 }
 
 // ==================================================
@@ -500,24 +427,7 @@ export function isTauriApp(): boolean {
 export async function loadDatabase(
   connectionString: string,
 ): Promise<WebDatabase> {
-
-  // ----------------------------------------------
-  // TAURI: Use native SQLite plugin
-  // ----------------------------------------------
-
-  if (isTauriApp()) {
-    const { default: Database } =
-      await import('@tauri-apps/plugin-sql')
-
-    return (
-      await Database.load(connectionString)
-    ) as unknown as WebDatabase
-  }
-
-  // ----------------------------------------------
-  // BROWSER / PWA: Use SQLite WASM and OPFS
-  // ----------------------------------------------
-
+  // All clients use SQLite WASM and OPFS, including installed PWAs.
   const name = connectionString
     .replace(/^sqlite:/, '')
     .split('?')[0]
@@ -532,6 +442,13 @@ export async function loadDatabase(
     throw new Error(
       `Invalid database connection string: ${connectionString}`,
     )
+  }
+
+  // Make sure the file is installed before the first query
+  const file = name.replace(/^bundled-/, '')
+
+  if ((BUNDLED_DATABASES as readonly string[]).includes(file)) {
+    await installWebDatabases('unversioned')
   }
 
   return openWebDatabase(name)

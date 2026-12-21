@@ -68,7 +68,7 @@
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, computed, ref, watch } from "vue"
 
-import { initializeDatabases, getDictDB } from "~/utils/databases"
+import { initializeDatabases } from "~/utils/databases"
 import { setCopyFinished } from "~/utils/database/databaseCopyState"
 import { isMobileTauri } from "~/utils/isMobileTauri"
 import { installWebDatabases } from "~/utils/web/webSqlite"
@@ -303,13 +303,6 @@ async function runStep(
 
 function startDatabaseCopyInBackground(): void {
   if (!import.meta.client) return
-
-  if (isTauri()) {
-    getDictDB()
-      .then(() => console.info("[dictionary] opened OK"))
-      .catch((error) => console.error("[dictionary] FAILED", error))
-    return
-  }
 
   if (databaseCopyPromise) return
 
