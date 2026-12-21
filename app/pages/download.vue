@@ -130,7 +130,7 @@ function downloadDesktop() {
         class="mt-8 inline-flex items-center gap-2 text-sm text-slate-300 hover:text-white"
       >
         <Icon name="lucide:arrow-left" class="h-4 w-4" />
-        Back to homeddddddddddddd
+        Back to home
       </NuxtLink>
     </div>
   </main>
