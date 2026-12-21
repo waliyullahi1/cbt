@@ -7,12 +7,14 @@ const route = useRoute();
 const { downloadSoftware } = useSoftwareDownloads();
 const { platform } = useInstallPrompt();
 
-// Use "com.virex.cbt.debug" when testing the debug build on the emulator
-const APP_PACKAGE = "com.virex.cbt";
+// Release app first. The debug app (second) only matters when testing on the emulator.
+const APP_PACKAGES = ["com.virex.cbt", "com.virex.cbt.debug"];
+const APP_PACKAGE = APP_PACKAGES[0]!;
 const APP_HOST = "www.app.examtips.abanise.com";
 
 // Shown straight away. The API link replaces it when it arrives.
-const DEFAULT_APK_URL = "https://YOUR-DOWNLOAD-LINK/examtips.apk"; // put your real APK link here
+const DEFAULT_APK_URL =
+  "https://github.com/alfaabanise-ctrl/examtips/releases/download/v1.1.0/app-universal-release.apk";
 
 // Put your Windows download link here
 const DESKTOP_URL = "https://www.examtips.abanise.com/";
@@ -25,23 +27,31 @@ const next = computed(() => {
 
 // null = still checking, true = app installed, false = not installed
 const appInstalled = ref<boolean | null>(null);
+// which package was found (release or debug), used for the Open link
+const installedPackage = ref<string>(APP_PACKAGE);
 
 onMounted(async () => {
   try {
     const nav = navigator as any;
     if (!nav.getInstalledRelatedApps) {
+      console.log("[app-check] getInstalledRelatedApps not supported");
       appInstalled.value = false;
       return;
     }
-    const apps = await Promise.race([
+    const apps = (await Promise.race([
       nav.getInstalledRelatedApps(),
       // never wait more than 2 seconds
       new Promise((resolve) => setTimeout(() => resolve([]), 2000)),
-    ]);
-    appInstalled.value = (apps as any[]).some(
-      (a) => a.platform === "play" && a.id === APP_PACKAGE,
+    ])) as any[];
+    console.log("[app-check] related apps found:", apps);
+
+    const found = apps.find(
+      (a) => a.platform === "play" && APP_PACKAGES.includes(a.id),
     );
-  } catch {
+    if (found) installedPackage.value = found.id;
+    appInstalled.value = Boolean(found);
+  } catch (e) {
+    console.log("[app-check] failed:", e);
     appInstalled.value = false;
   }
 });
@@ -83,7 +93,7 @@ const openInApp = computed(() => {
   const fallback = androidLink.value
     ? `S.browser_fallback_url=${encodeURIComponent(androidLink.value)};`
     : "";
-  return `intent://${APP_HOST}${next.value}#Intent;scheme=https;package=${APP_PACKAGE};${fallback}end`;
+  return `intent://${APP_HOST}${next.value}#Intent;scheme=https;package=${installedPackage.value};${fallback}end`;
 });
 
 // iPhone and iPad do not need this page
@@ -177,7 +187,7 @@ function downloadDesktop() {
         class="mt-8 inline-flex items-center gap-2 text-sm text-slate-300 hover:text-white"
       >
         <Icon name="lucide:arrow-left" class="h-4 w-4" />
-        Back to home
+        Backs to home
       </NuxtLink>
     </div>
   </main>
