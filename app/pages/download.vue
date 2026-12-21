@@ -7,6 +7,10 @@ const route = useRoute();
 const { downloadSoftware } = useSoftwareDownloads();
 const { platform } = useInstallPrompt();
 
+// Use "com.virex.cbt.debug" when testing the debug build on the emulator
+const APP_PACKAGE = "com.virex.cbt";
+const APP_HOST = "www.app.examtips.abanise.com";
+
 // Put your Windows download link here
 const DESKTOP_URL = "https://www.examtips.abanise.com/";
 
@@ -16,8 +20,8 @@ const next = computed(() => {
   return value.startsWith("/") && !value.startsWith("//") ? value : "/";
 });
 
-// Latest Android APK from your backend
-const { data: latestRelease } = await useAsyncData<{
+// Latest Android APK from your backend (lazy: the page shows straight away)
+const { data: latestRelease } = useLazyAsyncData<{
   apkUrl?: string;
   versionName?: string;
 } | null>(
@@ -43,13 +47,13 @@ const desktopLink = computed(
   () => DESKTOP_URL || (config.public.desktopUrl as string) || "",
 );
 
-// Opens the app if installed, otherwise downloads the APK
+// Opens the app if installed, otherwise downloads the APK.
+// No `location` here, so the server and the browser render the same link.
 const openInApp = computed(() => {
-  if (!import.meta.client) return "#";
   const fallback = androidLink.value
     ? `S.browser_fallback_url=${encodeURIComponent(androidLink.value)};`
     : "";
-  return `intent://${location.host}${next.value}#Intent;scheme=https;package=com.virex.cbt;${fallback}end`;
+  return `intent://${APP_HOST}${next.value}#Intent;scheme=https;package=${APP_PACKAGE};${fallback}end`;
 });
 
 // iPhone and iPad do not need this page
