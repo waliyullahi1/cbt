@@ -1,338 +1,194 @@
-
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
-
-definePageMeta({
-  layout: false,
-});
-
-useHead({
-  title: "Download Examtips",
-  meta: [
-    {
-      name: "description",
-      content: "Download Examtips and prepare for JAMB, WAEC and NECO.",
-    },
-  ],
-});
+definePageMeta({ layout: false });
 
 const config = useRuntimeConfig();
 const route = useRoute();
 
-// Your existing app details
+const { downloadSoftware } = useSoftwareDownloads();
+const { platform } = useInstallPrompt();
+
+// Release app first. The debug app (second) only matters when testing on the emulator.
+const APP_PACKAGES = ["com.virex.cbt", "com.virex.cbt.debug"];
+const APP_PACKAGE = APP_PACKAGES[0]!;
 const APP_HOST = "www.app.examtips.abanise.com";
 
-const APP_PACKAGES = [
-  "com.virex.cbt",
-  "com.virex.cbt.debug",
-];
-
+// Shown straight away. The API link replaces it when it arrives.
 const DEFAULT_APK_URL =
   "https://github.com/alfaabanise-ctrl/examtips/releases/download/v1.1.0/app-universal-release.apk";
 
-const WEBSITE_URL = "https://www.examtips.abanise.com/";
+// Put your Windows download link here
+const DESKTOP_URL = "https://www.examtips.abanise.com/";
 
-// Always use a safe internal destination.
+// Only allow a path on this site, never another website
 const next = computed(() => {
-  const value = route.query.next;
-
-  if (typeof value !== "string") return "/";
-
-  if (
-    !value.startsWith("/") ||
-    value.startsWith("//") ||
-    value.includes("\\")
-  ) {
-    return "/";
-  }
-
-  return value;
+  const value = String(route.query.next || "/");
+  return value.startsWith("/") && !value.startsWith("//") ? value : "/";
 });
 
-// Platform detection
-type Platform = "unknown" | "android" | "ios" | "desktop";
+// null = still checking, true = app installed, false = not installed
+const appInstalled = ref<boolean | null>(null);
+// which package was found (release or debug), used for the Open link
+const installedPackage = ref<string>(APP_PACKAGE);
 
-const platform = ref<Platform>("unknown");
-const appInstalled = ref(false);
-const installedPackage = ref(APP_PACKAGES[0]!);
-
-// Download state
-const apkUrl = ref(DEFAULT_APK_URL);
-const appVersion = ref("");
-const loadingRelease = ref(false);
-const releaseError = ref(false);
-
-// Detect device safely after page loads.
 onMounted(async () => {
   try {
-    const ua = navigator.userAgent;
-
-    if (/android/i.test(ua)) {
-      platform.value = "android";
-    } else if (
-      /iphone|ipad|ipod/i.test(ua) ||
-      (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)
-    ) {
-      platform.value = "ios";
-    } else {
-      platform.value = "desktop";
+    const nav = navigator as any;
+    if (!nav.getInstalledRelatedApps) {
+      console.log("[app-check] getInstalledRelatedApps not supported");
+      appInstalled.value = false;
+      return;
     }
+    const apps = (await Promise.race([
+      nav.getInstalledRelatedApps(),
+      // never wait more than 2 seconds
+      new Promise((resolve) => setTimeout(() => resolve([]), 2000)),
+    ])) as any[];
+    console.log("[app-check] related apps found:", apps);
 
-    // Check whether Android app is installed.
-    const nav = navigator as Navigator & {
-      getInstalledRelatedApps?: () => Promise<
-        Array<{ platform: string; id?: string }>
-      >;
-    };
-
-    if (platform.value === "android" && nav.getInstalledRelatedApps) {
-      try {
-        const apps = await Promise.race([
-          nav.getInstalledRelatedApps(),
-          new Promise<Array<{ platform: string; id?: string }>>(
-            (resolve) => setTimeout(() => resolve([]), 2000)
-          ),
-        ]);
-
-        const found = apps.find(
-          (app) =>
-            app.platform === "play" &&
-            !!app.id &&
-            APP_PACKAGES.includes(app.id)
-        );
-
-        if (found?.id) {
-          appInstalled.value = true;
-          installedPackage.value = found.id;
-        }
-      } catch {
-        // Detection failure must not break the download page.
-        appInstalled.value = false;
-      }
-    }
-
-    // Fetch latest APK information.
-    await fetchLatestRelease();
-  } catch (error) {
-    console.error("Download page initialization error:", error);
+    const found = apps.find(
+      (a) => a.platform === "play" && APP_PACKAGES.includes(a.id),
+    );
+    if (found) installedPackage.value = found.id;
+    appInstalled.value = Boolean(found);
+  } catch (e) {
+    console.log("[app-check] failed:", e);
+    appInstalled.value = false;
   }
 });
 
-async function fetchLatestRelease() {
-  loadingRelease.value = true;
-  releaseError.value = false;
-
-  try {
-    const apiUrl = config.public.apiUrl;
-
-    if (!apiUrl) {
-      throw new Error("API URL is not configured");
-    }
-
-    const response: any = await $fetch(
-      `${apiUrl}/api/app/latest`,
-      {
+// Latest Android APK from your backend (lazy: the page shows straight away)
+const { data: latestRelease } = useLazyAsyncData<{
+  apkUrl?: string;
+  versionName?: string;
+} | null>(
+  "latest-android-release-download-page",
+  async () => {
+    try {
+      const res: any = await $fetch(`${config.public.apiUrl}/api/app/latest`, {
         query: { platform: "android" },
-        timeout: 8000,
-      }
-    );
-
-    const release =
-      response?.release ??
-      response?.data ??
-      response;
-
-    if (release?.apkUrl) {
-      apkUrl.value = release.apkUrl;
+      });
+      return res?.release ?? res?.data ?? res ?? null;
+    } catch {
+      return null;
     }
+  },
+  { server: false, default: () => null },
+);
 
-    if (release?.versionName) {
-      appVersion.value = release.versionName;
-    }
-  } catch (error) {
-    console.warn("Could not fetch latest APK. Using default release.", error);
-    releaseError.value = true;
-  } finally {
-    loadingRelease.value = false;
-  }
+// API link first, then config, then the built-in default (never empty)
+const androidLink = computed(
+  () =>
+    latestRelease.value?.apkUrl ||
+    (config.public.apkUrl as string) ||
+    DEFAULT_APK_URL,
+);
+const androidVersion = computed(() => latestRelease.value?.versionName || "");
+const desktopLink = computed(
+  () => DESKTOP_URL || (config.public.desktopUrl as string) || "",
+);
+
+// Opens the app if installed, otherwise downloads the APK.
+// No `location` here, so the server and the browser render the same link.
+const openInApp = computed(() => {
+  const fallback = androidLink.value
+    ? `S.browser_fallback_url=${encodeURIComponent(androidLink.value)};`
+    : "";
+  return `intent://${APP_HOST}${next.value}#Intent;scheme=https;package=${installedPackage.value};${fallback}end`;
+});
+
+// iPhone and iPad do not need this page
+watch(platform, (value) => {
+  if (value === "ios") navigateTo(next.value);
+});
+
+function downloadAndroid() {
+  if (androidLink.value) void downloadSoftware("android", androidLink.value);
 }
 
-// Android app launch link.
-// If the app cannot open, Android uses the APK URL as fallback.
-const openAppLink = computed(() => {
-  const fallback = encodeURIComponent(apkUrl.value);
-
-  return (
-    `intent://${APP_HOST}${next.value}` +
-    `#Intent;scheme=https;` +
-    `package=${installedPackage.value};` +
-    `S.browser_fallback_url=${fallback};end`
-  );
-});
-
-function openApp() {
-  if (import.meta.client) {
-    window.location.href = openAppLink.value;
-  }
+function downloadDesktop() {
+  if (desktopLink.value) void downloadSoftware("windows", desktopLink.value);
 }
 </script>
 
 <template>
-  <main class="min-h-screen bg-slate-50 px-5 py-10 flex items-center justify-center">
-    <section class="w-full max-w-lg">
+  <main
+    class="relative flex min-h-dvh items-center justify-center bg-cover bg-center px-5 py-12 font-[Poppins]"
+    style="background-image: url('/images/slider5.jpg')"
+  >
+    <div class="absolute inset-0 bg-slate-950/80"></div>
 
-      <!-- Brand -->
-      <div class="text-center mb-8">
-        <div class="mx-auto mb-4 flex h-20 w-20 items-center justify-center rounded-2xl bg-blue-900 text-white text-3xl font-bold shadow-lg">
-          E
-        </div>
+    <div class="relative z-10 w-full max-w-md text-center">
+      <h1 class="text-3xl font-bold text-white">
+        Get the Exam<span class="text-[#18b8e5]">Tips</span> app
+      </h1>
 
-        <h1 class="text-3xl font-extrabold text-slate-900">
-          Examtips
-        </h1>
-
-        <p class="mt-2 text-slate-600">
-          Study and Learn Smart with ExamTips
-        </p>
-      </div>
-
-      <!-- Main download card -->
-      <div class="rounded-3xl bg-white p-6 shadow-xl border border-slate-100">
-
-        <div class="text-center mb-6">
-          <h2 class="text-xl font-bold text-slate-900">
-            Get the Examtips App
-          </h2>
-
-          <p class="mt-2 text-sm text-slate-500">
-            Prepare for JAMB, WAEC and NECO with practice questions,
-            past questions and learning resources.
-          </p>
-        </div>
-
-        <!-- Android -->
-        <div class="rounded-2xl bg-blue-50 p-5 mb-4">
-          <div class="flex items-center gap-3 mb-4">
-            <div class="rounded-xl bg-blue-900 p-3 text-white">
-              <span class="text-xl">📱</span>
-            </div>
-
-            <div>
-              <h3 class="font-bold text-slate-900">
-                Android App
-              </h3>
-
-              <p class="text-xs text-slate-500">
-                Android phones and tablets
-              </p>
-            </div>
-          </div>
-
-          <p
-            v-if="appInstalled"
-            class="mb-3 text-sm text-green-700"
-          >
-            Examtips appears to be installed on your device.
-          </p>
-
-          <button
-            v-if="appInstalled"
-            type="button"
-            @click="openApp"
-            class="w-full rounded-xl bg-blue-900 px-5 py-4 font-bold text-white hover:bg-blue-800"
-          >
-            Open Examtips
-          </button>
-
-          <a
-            :href="apkUrl"
-            class="block w-full rounded-xl bg-blue-900 px-5 py-4 text-center font-bold text-white hover:bg-blue-800"
-          >
-            {{ loadingRelease ? "Download Examtips APK" : "Download Android App" }}
-          </a>
-
-          <p class="mt-3 text-center text-xs text-slate-500">
-            <span v-if="appVersion">Version {{ appVersion }}</span>
-            <span v-else>Android APK installation</span>
-          </p>
-
-          <p
-            v-if="releaseError"
-            class="mt-2 text-center text-xs text-amber-700"
-          >
-            Using the available backup download link.
-          </p>
-
-          <p class="mt-2 text-center text-xs text-slate-500">
-            If your browser asks for permission to download the APK,
-            allow the download.
-          </p>
-        </div>
-
-        <!-- iPhone -->
-        <div
-          v-if="platform === 'ios'"
-          class="rounded-2xl border border-slate-200 p-5 mb-4"
-        >
-          <h3 class="font-bold text-slate-900 mb-2">
-            Using an iPhone?
-          </h3>
-
-          <p class="text-sm text-slate-600 mb-3">
-            You can use Examtips directly from your browser.
-          </p>
-
-          <a
-            :href="next"
-            class="block w-full rounded-xl bg-slate-900 px-5 py-3 text-center font-semibold text-white"
-          >
-            Continue to Examtips
-          </a>
-
-          <p class="mt-3 text-xs text-slate-500">
-            You can also add the website to your Home Screen
-            using Safari's Share menu.
-          </p>
-        </div>
-
-        <!-- Desktop -->
-        <div
-          v-if="platform === 'desktop'"
-          class="rounded-2xl border border-slate-200 p-5 mb-4"
-        >
-          <h3 class="font-bold text-slate-900 mb-2">
-            Using a computer?
-          </h3>
-
-          <p class="text-sm text-slate-600 mb-3">
-            Continue using Examtips on the web.
-          </p>
-
-          <a
-            :href="WEBSITE_URL"
-            class="block w-full rounded-xl bg-slate-900 px-5 py-3 text-center font-semibold text-white"
-          >
-            Visit Examtips Website
-          </a>
-        </div>
-
-        <!-- Always available website link -->
-        <div class="text-center mt-6">
-          <a
-            :href="WEBSITE_URL"
-            class="text-sm font-semibold text-blue-900 underline"
-          >
-            Visit Examtips Website
-          </a>
-        </div>
-
-      </div>
-
-      <p class="mt-6 text-center text-xs text-slate-400">
-        © {{ new Date().getFullYear() }} Examtips by Abanise.
-        All rights reserved.
+      <p class="mx-auto mt-4 max-w-sm text-sm leading-7 text-slate-300">
+        <template v-if="platform === 'android' && appInstalled">
+          The app is installed. Tap the button below to open this page in it.
+        </template>
+        <template v-else>
+          To open this page you need the app. Tap the button below to download
+          it.
+        </template>
       </p>
 
-    </section>
+      <div class="mt-8 space-y-3">
+        <!-- ANDROID -->
+        <template v-if="platform === 'android'">
+          <!-- App is installed: show Open only -->
+          <a
+            v-if="appInstalled"
+            :href="openInApp"
+            class="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0794bd] px-5 py-4 font-semibold text-white shadow-lg"
+          >
+            <Icon name="lucide:external-link" class="h-5 w-5" />
+            Open in ExamTips app
+          </a>
+
+          <!-- Not installed (or not sure): show Download -->
+          <template v-else>
+            <button
+              type="button"
+              class="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0794bd] px-5 py-4 font-semibold text-white shadow-lg"
+              @click="downloadAndroid"
+            >
+              <Icon name="lucide:download" class="h-5 w-5" />
+              Download Android App
+              <span v-if="androidVersion" class="text-xs opacity-80">
+                v{{ androidVersion }}
+              </span>
+            </button>
+
+            <!-- backup, in case detection is wrong -->
+            <a
+              :href="openInApp"
+              class="block text-sm font-medium text-slate-300 underline"
+            >
+              I already have the app. Open it
+            </a>
+          </template>
+        </template>
+
+        <!-- LAPTOP / DESKTOP -->
+        <button
+          v-else-if="platform === 'desktop'"
+          type="button"
+          :disabled="!desktopLink"
+          class="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0794bd] px-5 py-4 font-semibold text-white shadow-lg disabled:opacity-60"
+          @click="downloadDesktop"
+        >
+          <Icon name="lucide:monitor-down" class="h-5 w-5" />
+          {{ desktopLink ? "Download for Windows" : "Link not added yet" }}
+        </button>
+      </div>
+
+      <NuxtLink
+        to="/"
+        class="mt-8 inline-flex items-center gap-2 text-sm text-slate-300 hover:text-white"
+      >
+        <Icon name="lucide:arrow-left" class="h-4 w-4" />
+        Backs to home
+      </NuxtLink>
+    </div>
   </main>
 </template>
