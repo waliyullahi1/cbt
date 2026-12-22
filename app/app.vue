@@ -3,7 +3,7 @@
     <VitePwaManifest />
 
   <div
-     v-if="!isDownloadPage && (!startupReady || keepSplash || holdForAnimation)"
+     v-if="!startupReady || keepSplash || holdForAnimation"
     class="sp"
   >
     <div class="sp-stack">
@@ -65,10 +65,6 @@
  </div>
  
 </template>
-
-
-
-
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, computed, ref, watch } from "vue"
 
@@ -82,79 +78,9 @@ import { getCurrentWindow } from "@tauri-apps/api/window"
 import { getAppVersion, getPlatform } from "~/utils/deviceInfo"
 
 const runtimeConfig = useRuntimeConfig()
-const route = useRoute()
-
-/* =========================================================
-   PLATFORM REDIRECT
-========================================================= */
-
-// Never redirect the download page.
-const isDownloadPage = computed(() => {
-  return (
-    route.path === "/download" ||
-    route.path.startsWith("/download/")
-  )
-})
-
-function shouldRedirectToDownload(): boolean {
-  if (!import.meta.client) return false
-
-  // Do not redirect the download page.
-  if (
-    window.location.pathname === "/download" ||
-    window.location.pathname.startsWith("/download/")
-  ) {
-    return false
-  }
-
-  // Allow Tauri applications.
-  if (isTauri()) return false
-
-  const ua = navigator.userAgent
-
-  // Allow search engines and social media crawlers.
-  if (
-    /bot|crawl|spider|googlebot|bingbot|facebookexternalhit|whatsapp|telegram/i.test(
-      ua
-    )
-  ) {
-    return false
-  }
-
-  // Detect iOS devices, including iPads reporting as Macs.
-  const isIOS =
-    /iPhone|iPad|iPod/i.test(ua) ||
-    (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)
-
-  // Allow iPhone and iPad users to access the website.
-  if (isIOS) return false
-
-  // Redirect Android, Windows, Linux, desktop browsers
-  // and installed PWAs.
-  return true
-}
-
-function redirectToDownload(): void {
-  if (!import.meta.client) return
-
-  const currentUrl =
-    window.location.pathname +
-    window.location.search +
-    window.location.hash
-
-  const downloadUrl =
-    "/download?next=" + encodeURIComponent(currentUrl)
-
-  window.location.replace(downloadUrl)
-}
-
-/* =========================================================
-   ANALYTICS
-========================================================= */
 
 const analyticsInstallationKey = "examtips_analytics_installation"
-const analyticsFirstOpenRecordedKey =
-  "examtips_analytics_first_open_recorded"
+const analyticsFirstOpenRecordedKey = "examtips_analytics_first_open_recorded"
 
 function getBrowserDevicePlatform(): string {
   const userAgent = navigator.userAgent.toLowerCase()
@@ -165,7 +91,6 @@ function getBrowserDevicePlatform(): string {
   ) {
     return "ios"
   }
-
   if (userAgent.includes("android")) return "android"
   if (userAgent.includes("windows")) return "windows"
   if (/macintosh|mac os/.test(userAgent)) return "macos"
@@ -195,12 +120,9 @@ async function recordSuccessfulAppOpen(): Promise<void> {
       source = "installed-pwa"
     }
 
-    if (localStorage.getItem(analyticsFirstOpenRecordedKey) === "1") {
-      return
-    }
+    if (localStorage.getItem(analyticsFirstOpenRecordedKey) === "1") return
 
     let installationId = localStorage.getItem(analyticsInstallationKey)
-
     if (!installationId) {
       installationId = crypto.randomUUID()
       localStorage.setItem(analyticsInstallationKey, installationId)
@@ -230,10 +152,7 @@ async function recordSuccessfulAppOpen(): Promise<void> {
   }
 }
 
-/* =========================================================
-   SPLASH LOGO
-========================================================= */
-
+/* LOGO SIZE */
 const LOGO_WIDTH = "min(30vw, 100px)"
 const LOGO_HEIGHT = "auto"
 
@@ -242,28 +161,17 @@ const logoStyle = {
   "--logo-h": LOGO_HEIGHT,
 }
 
-/* =========================================================
-   DATABASE VERSION
-========================================================= */
-
 // Bump when you put NEW .db files in public/db/
 const WEB_DB_VERSION = "1.1.0"
 
-/* =========================================================
-   STARTUP EVENTS
-========================================================= */
-
+/* EVENTS */
 const EVENT_DONE = "startup:done"
 const EVENT_QUERY = "startup:query"
 const EVENT_MAIN_READY = "startup:main-ready"
-
 const MAIN_WAIT_TIMEOUT_MS = 60_000
 const READY_KEY = "cbt:startup-ready"
 
-/* =========================================================
-   SESSION STARTUP FLAG
-========================================================= */
-
+/* SESSION STARTUP FLAG */
 function hasReadyFlag(): boolean {
   try {
     return sessionStorage.getItem(READY_KEY) === "1"
@@ -288,10 +196,7 @@ function clearReadyFlag(): void {
   }
 }
 
-/* =========================================================
-   APPLICATION STATE
-========================================================= */
-
+/* APPLICATION STATE */
 const auth = useExamTipsAuth()
 const { load, markAppOpened } = useNotifications()
 const { subscribe } = usePush()
@@ -306,56 +211,39 @@ const holdForAnimation = ref(false)
 
 let splashDone = false
 let startupRunning = false
-
 let splashQueryUnlisten: (() => void) | undefined
 let splashReadyUnlisten: (() => void) | undefined
-
 let databaseCopyPromise: Promise<void> | null = null
 
 useHead({
-  link: [
-    {
-      rel: "apple-touch-icon",
-      href: "/image/pwa-192x192.png",
-    },
-  ],
+  link: [{ rel: "apple-touch-icon", href: "/image/pwa-192x192.png" }],
 })
 
-/* =========================================================
-   APP OPENS
-========================================================= */
-
+/* APP OPENS */
 const currentUserId = computed(() => {
   const authUser = (auth as any).user
   const user = authUser?.value ?? authUser
-
   return String(user?._id ?? user?.id ?? "")
 })
 
 function onVisible() {
-  if (document.visibilityState === "visible") {
-    void markAppOpened()
-  }
+  if (document.visibilityState === "visible") void markAppOpened()
 }
 
 watch(currentUserId, (id) => {
   if (id) void markAppOpened()
 })
 
-/* =========================================================
-   PUSH NOTIFICATIONS
-========================================================= */
-
+/* PUSH NOTIFICATIONS
+   Tauri app uses Firebase, website/PWA uses web-push */
 watch([startupReady, currentUserId], async ([ready, id]) => {
   if (!ready || !id) return
 
-  // In a browser, only re-register users who already allowed notifications.
+  // In a browser, only re-register users who already allowed notifications
   if (
     !isTauri() &&
     (!("Notification" in window) || Notification.permission !== "granted")
-  ) {
-    return
-  }
+  ) return
 
   try {
     await subscribe()
@@ -365,13 +253,9 @@ watch([startupReady, currentUserId], async ([ready, id]) => {
   }
 })
 
-/* =========================================================
-   STARTUP WATCHERS
-========================================================= */
-
+/* STARTUP WATCHERS */
 watch(startupReady, (ready) => {
   if (!ready) return
-
   initAppUpdate()
   void load()
   void markAppOpened()
@@ -384,10 +268,7 @@ watch(
   },
 )
 
-/* =========================================================
-   LOGGING
-========================================================= */
-
+/* LOGGING */
 function startupLog(message: string, details?: unknown): void {
   if (import.meta.dev) {
     console.info(`[startup] ${message}`, details ?? "")
@@ -398,40 +279,27 @@ function startupLogError(message: string, error: unknown): void {
   console.error(`[startup] ${message}`, error)
 }
 
-/* =========================================================
-   RUN A STARTUP STEP
-========================================================= */
-
+/* RUN A STARTUP STEP */
 async function runStep(
   label: string,
   step: () => Promise<unknown>,
   errors: string[],
 ): Promise<void> {
   startupStep.value = label
-
   const startedAt = performance.now()
-
   startupLog(`Starting: ${label}`)
 
   try {
     await step()
-
     startupLog(`Completed: ${label}`, {
       durationMs: Math.round(performance.now() - startedAt),
     })
   } catch (error) {
     startupLogError(`${label} failed`, error)
-
-    const message =
-      error instanceof Error ? error.message : String(error)
-
+    const message = error instanceof Error ? error.message : String(error)
     errors.push(`${label}\n${message}`)
   }
 }
-
-/* =========================================================
-   BACKGROUND DATABASE COPY
-========================================================= */
 
 function startDatabaseCopyInBackground(): void {
   if (!import.meta.client) return
@@ -441,13 +309,10 @@ function startDatabaseCopyInBackground(): void {
   databaseCopyPromise = (async () => {
     await installWebDatabases(WEB_DB_VERSION)
     await initializeDatabases()
-
     setCopyFinished()
-
     startupLog("Web database install completed; writable database is ready")
   })().catch((error) => {
     databaseCopyPromise = null
-
     startupLogError(
       "Background web database install failed; continuing with bundled data",
       error,
@@ -455,24 +320,11 @@ function startDatabaseCopyInBackground(): void {
   })
 }
 
-/* =========================================================
-   FULL INITIALIZATION
-========================================================= */
-
+/* FULL INITIALIZATION */
 async function initializeCore(errors: string[]): Promise<void> {
   await Promise.all([
-    runStep(
-      "Loading your saved session...",
-      () => auth.initialize(),
-      errors,
-    ),
-
-    runStep(
-      "Checking software activation...",
-      () => software.initialize(),
-      errors,
-    ),
-
+    runStep("Loading your saved session...", () => auth.initialize(), errors),
+    runStep("Checking software activation...", () => software.initialize(), errors),
     runStep(
       "Opening the application database...",
       () => initializeDatabases({ includeContent: false }),
@@ -481,17 +333,9 @@ async function initializeCore(errors: string[]): Promise<void> {
   ])
 }
 
-/* =========================================================
-   LIGHT INITIALIZATION
-========================================================= */
-
+/* LIGHT INITIALIZATION */
 async function resumeUi(errors: string[]): Promise<void> {
-  await runStep(
-    "Restoring your session...",
-    () => auth.initialize(),
-    errors,
-  )
-
+  await runStep("Restoring your session...", () => auth.initialize(), errors)
   await runStep(
     "Opening the application databases...",
     () => initializeDatabases({ includeContent: false }),
@@ -499,26 +343,17 @@ async function resumeUi(errors: string[]): Promise<void> {
   )
 }
 
-/* =========================================================
-   WAIT FOR AN EVENT
-========================================================= */
-
-function waitForEvent(
-  eventName: string,
-  timeoutMs: number,
-): Promise<boolean> {
+/* WAIT FOR AN EVENT */
+function waitForEvent(eventName: string, timeoutMs: number): Promise<boolean> {
   return new Promise<boolean>((resolve) => {
     let settled = false
     let unlisten: (() => void) | undefined
 
     const finish = (success: boolean) => {
       if (settled) return
-
       settled = true
-
       clearTimeout(timer)
       unlisten?.()
-
       resolve(success)
     }
 
@@ -533,7 +368,6 @@ function waitForEvent(
           stopListening()
           return
         }
-
         unlisten = stopListening
       })
       .catch((error) => {
@@ -543,39 +377,28 @@ function waitForEvent(
   })
 }
 
-/* =========================================================
-   SPLASH WINDOW LISTENERS
-========================================================= */
-
+/* SPLASH WINDOW LISTENERS */
 async function setupSplashListeners(): Promise<void> {
   if (!splashQueryUnlisten) {
     splashQueryUnlisten = await listen(EVENT_QUERY, () => {
-      if (splashDone) {
-        void emit(EVENT_DONE, { ok: true })
-      }
+      if (splashDone) void emit(EVENT_DONE, { ok: true })
     })
   }
 
   if (!splashReadyUnlisten) {
     splashReadyUnlisten = await listen(EVENT_MAIN_READY, () => {
       startupLog("Main window reported successful initialization")
-
       splashDone = true
-
       void getCurrentWindow().close()
     })
   }
 }
 
-/* =========================================================
-   MAIN INITIALIZATION
-========================================================= */
-
+/* MAIN INITIALIZATION */
 async function initializeApp(): Promise<void> {
   if (startupRunning) return
 
   startupRunning = true
-
   startupError.value = ""
   startupReady.value = false
 
@@ -587,13 +410,9 @@ async function initializeApp(): Promise<void> {
   let mobile = false
 
   try {
-    // Browser and installed PWA.
+    // Browser and installed PWA
     if (!import.meta.client || !isTauri()) {
-      await runStep(
-        "Loading your saved session...",
-        () => auth.initialize(),
-        errors,
-      )
+      await runStep("Loading your saved session...", () => auth.initialize(), errors)
 
       if (import.meta.client) {
         await runStep(
@@ -614,23 +433,20 @@ async function initializeApp(): Promise<void> {
 
       void recordSuccessfulAppOpen()
       startDatabaseCopyInBackground()
-
       startupLog("Browser/PWA startup completed successfully")
-
       return
     }
 
     const appWindow = getCurrentWindow()
 
     mobile = isMobileTauri()
-
     const isSplash = appWindow.label === "splashscreen"
     const isMain = appWindow.label === "main"
 
     isDesktopSplash = isSplash
     isDesktopMain = isMain
 
-    // Mobile Tauri application.
+    // Mobile
     if (mobile) {
       keepSplash.value = false
 
@@ -648,19 +464,15 @@ async function initializeApp(): Promise<void> {
       }
 
       setReadyFlag()
-
       startupStep.value = "Opening ExamTips..."
       startupReady.value = true
-
       void recordSuccessfulAppOpen()
       startDatabaseCopyInBackground()
-
       startupLog("Mobile startup completed successfully")
-
       return
     }
 
-    // Desktop splash window.
+    // Desktop splash window
     if (isSplash) {
       keepSplash.value = true
       startupReady.value = false
@@ -676,17 +488,13 @@ async function initializeApp(): Promise<void> {
       }
 
       splashDone = true
-
       startupStep.value = "Waiting for the application..."
-
       await emit(EVENT_DONE, { ok: true })
-
       startupLog("Splash initialization complete; waiting for main window")
-
       return
     }
 
-    // Desktop main window.
+    // Desktop main window
     if (isMain) {
       await appWindow.setResizable(true)
 
@@ -696,10 +504,7 @@ async function initializeApp(): Promise<void> {
       } else {
         startupStep.value = "Waiting for the splash screen..."
 
-        const splashOk = await waitForEvent(
-          EVENT_DONE,
-          MAIN_WAIT_TIMEOUT_MS,
-        )
+        const splashOk = await waitForEvent(EVENT_DONE, MAIN_WAIT_TIMEOUT_MS)
 
         if (splashOk) {
           await resumeUi(errors)
@@ -716,23 +521,19 @@ async function initializeApp(): Promise<void> {
       }
 
       setReadyFlag()
-
       startupStep.value = "Opening ExamTips..."
 
       await emit(EVENT_MAIN_READY)
       await invoke("show_main_window")
 
       startupReady.value = true
-
       void recordSuccessfulAppOpen()
       startDatabaseCopyInBackground()
-
       startupLog("Desktop main window is ready")
-
       return
     }
 
-    // Other Tauri windows.
+    // Other Tauri windows
     await initializeCore(errors)
 
     if (errors.length > 0) {
@@ -741,32 +542,20 @@ async function initializeApp(): Promise<void> {
     }
 
     startupReady.value = true
-
     void recordSuccessfulAppOpen()
     startDatabaseCopyInBackground()
-
   } catch (error) {
     startupLogError("Application startup failed", error)
-
-    errors.push(
-      error instanceof Error ? error.message : String(error),
-    )
-
+    errors.push(error instanceof Error ? error.message : String(error))
     clearReadyFlag()
-
     startupError.value = errors.join("\n\n")
-
   } finally {
-    startupLog(
-      `Total startup time: ${Math.round(performance.now() - totalStart)}ms`,
-    )
+    startupLog(`Total startup time: ${Math.round(performance.now() - totalStart)}ms`)
 
     if (isDesktopMain && startupReady.value) {
       await invoke("show_main_window").catch((error) => {
         startupLogError("Failed to show main window", error)
-
         startupReady.value = false
-
         startupError.value =
           "Initialization completed, but the application window could not be shown. Please retry."
       })
@@ -780,70 +569,28 @@ async function initializeApp(): Promise<void> {
   }
 }
 
-/* =========================================================
-   MOUNT
-========================================================= */
-
+/* MOUNT */
 onMounted(async () => {
-  // The download page must not wait for app initialization.
-  if (isDownloadPage.value) {
-    return
-  }
-
-  // Redirect supported browsers before initializing the app.
-  if (shouldRedirectToDownload()) {
-    redirectToDownload()
-    return
-  }
-
-  // Tell Android it can remove the native splash.
+  // Tell Android it can remove the native splash
   requestAnimationFrame(() =>
-    requestAnimationFrame(() =>
-      (window as any).SplashBridge?.ready?.()
-    ),
+    requestAnimationFrame(() => (window as any).SplashBridge?.ready?.()),
   )
 
   void markAppOpened()
-
   document.addEventListener("visibilitychange", onVisible)
 
   if (isTauri() && isMobileTauri() && !hasReadyFlag()) {
     holdForAnimation.value = true
-
-    setTimeout(() => {
-      holdForAnimation.value = false
-    }, 2300)
+    setTimeout(() => (holdForAnimation.value = false), 2300)
   }
 
   void initializeApp()
 })
 
-/* =========================================================
-   REDIRECT ON CLIENT-SIDE ROUTE CHANGES
-========================================================= */
-
-watch(
-  () => route.fullPath,
-  () => {
-    if (!import.meta.client) return
-    if (isDownloadPage.value) return
-
-    if (shouldRedirectToDownload()) {
-      redirectToDownload()
-    }
-  },
-)
-
-/* =========================================================
-   CLEANUP
-========================================================= */
-
 onBeforeUnmount(() => {
   document.removeEventListener("visibilitychange", onVisible)
 })
 </script>
-
-  
 
 <style scoped>
 .sp {
