@@ -53,15 +53,15 @@ export default defineNuxtRouteMiddleware((to) => {
     // if (ALLOW_INSTALLED_PWA && installedPwa) return;
 
     // Redirect Android browsers, Windows, Linux and other devices.
-    return navigateTo(
-        {
-            path: "/download",
-            query: {
-                next: to.fullPath,
-            },
-        },
-        {
-            replace: true,
-        }
-    );
+    // return navigateTo(
+    //     {
+    //         path: "/download",
+    //         query: {
+    //             next: to.fullPath,
+    //         },
+    //     },
+    //     {
+    //         replace: true,
+    //     }
+    // );
 });
