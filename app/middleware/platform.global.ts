@@ -1,4 +1,4 @@
-/ Routes that should never trigger automatic redirects.
+// Routes that should never trigger automatic redirects.
 const EXEMPT = ["/download"];
 
 // false = Redirect installed PWAs to the download page.
