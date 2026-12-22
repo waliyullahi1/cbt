@@ -1,56 +1,111 @@
 
-// Routes that are exempt from the automatic redirect.
-const EXEMPT = ['/download']
 
-// Allow installed PWAs to continue using the website.
-// true = Allow installed PWAs.
+// Routes that should never trigger automatic redirects.
+
+const EXEMPT = ["/download"];
+
 // false = Redirect installed PWAs to the download page.
-const ALLOW_INSTALLED_PWA = false
 
-// Global Nuxt route middleware.
+// true = Allow installed PWAs to continue using the website.
+
+const ALLOW_INSTALLED_PWA = false;
+
 export default defineNuxtRouteMiddleware((to) => {
 
-  // Only run this middleware in the browser.
-  //if (!import.meta.client) return
+  // Only run in the browser.
+
+  if (!import.meta.client) return;
 
   // Skip redirects during local development.
-  // Add ?forceDownload=1 to test the redirect locally.
-  //if (import.meta.dev && !to.query.forceDownload) return
 
-  // Allow exempt routes without redirecting.
-  //if (EXEMPT.some(p => to.path === p || to.path.startsWith(p + '/'))) return
+  // Use ?forceDownload=1 to test locally.
 
-  // Allow the Tauri Android and desktop applications.
-  //if ('__TAURI_INTERNALS__' in window) return
+  if (import.meta.dev && !to.query.forceDownload) return;
 
-  // Get the browser's User-Agent.
-  //const ua = navigator.userAgent
+  // Never redirect the download page or its subroutes.
 
-  // Allow search engines and social media link preview crawlers.
-  //if (/bot|crawl|spider|googlebot|bingbot|facebookexternalhit|whatsapp|telegram/i.test(ua)) return
+  if (
 
-  // Detect iPhones, iPads and iPods.
-  // Also detect iPads reporting themselves as desktop Macs.
-  //const isIOS =
-    ///iPhone|iPad|iPod/i.test(ua) ||
-  //  (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)
+    EXEMPT.some(
 
-  // Allow iOS users to access the website.
-  //if (isIOS) return
+      (path) => to.path === path || to.path.startsWith(path + "/")
+
+    )
+
+  ) {
+
+    return;
+
+  }
+
+  // Allow Tauri Android and desktop applications.
+
+  if ("__TAURI_INTERNALS__" in window) return;
+
+  const ua = navigator.userAgent;
+
+  // Allow search engines and social media preview crawlers.
+
+  if (
+
+    /bot|crawl|spider|googlebot|bingbot|facebookexternalhit|whatsapp|telegram/i.test(
+
+      ua
+
+    )
+
+  ) {
+
+    return;
+
+  }
+
+  // Detect iOS devices, including iPads reporting as desktop Macs.
+
+  const isIOS =
+
+    /iPhone|iPad|iPod/i.test(ua) ||
+
+    (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+
+  // Allow iPhone and iPad users to access the website.
+
+  if (isIOS) return;
 
   // Detect installed PWAs.
-  //const installedPwa =
-    //window.matchMedia('(display-mode: standalone)').matches
 
-  // Allow installed PWAs only if the setting is enabled.
-  //if (ALLOW_INSTALLED_PWA && installedPwa) return
+  const installedPwa = window.matchMedia(
 
-  // Redirect Android browsers, Windows, Linux and other devices
-  // to the download page.
-  //return navigateTo({
-    //path: '/download',
-    //query: {
-      //next: to.fullPath
-    //}
-  //})
-})
+    "(display-mode: standalone)"
+
+  ).matches;
+
+  // Allow installed PWAs if configured.
+
+  if (ALLOW_INSTALLED_PWA && installedPwa) return;
+
+  // Redirect Android browsers, Windows, Linux and other devices.
+
+  return navigateTo(
+
+    {
+
+      path: "/download",
+
+      query: {
+
+        next: to.fullPath,
+
+      },
+
+    },
+
+    {
+
+      replace: true,
+
+    }
+
+  );
+
+});
