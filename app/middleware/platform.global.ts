@@ -11,7 +11,7 @@ export default defineNuxtRouteMiddleware((to) => {
 
     // Skip redirects during local development.
     // Use ?forceDownload=1 to test locally.
-    if (import.meta.dev && !to.query.forceDownload) return;
+    // if (import.meta.dev && !to.query.forceDownload) return;
 
     // Never redirect the download page or its subroutes.
     // if (
@@ -28,13 +28,13 @@ export default defineNuxtRouteMiddleware((to) => {
     const ua = navigator.userAgent;
 
     // Allow search engines and social media preview crawlers.
-    if (
-        /bot|crawl|spider|googlebot|bingbot|facebookexternalhit|whatsapp|telegram/i.test(
-            ua
-        )
-    ) {
-        return;
-    }
+    // if (
+    //     /bot|crawl|spider|googlebot|bingbot|facebookexternalhit|whatsapp|telegram/i.test(
+    //         ua
+    //     )
+    // ) {
+    //     return;
+    // }
 
     // Detect iOS devices, including iPads reporting as desktop Macs.
     // const isIOS =
