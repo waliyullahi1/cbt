@@ -7,12 +7,15 @@ export type SoftwarePlatform =
   | "linux"
   | "other";
 
+// "download" = tapped Download, "open" = tapped Open (app already installed)
+export type SoftwareAction = "download" | "open";
+
 export const useSoftwareDownloads = () => {
   const config = useRuntimeConfig();
 
   const apiBase = config.public.apiUrl;
 
-  // Used to ignore accidental double taps on the iOS button
+  // Used to ignore accidental double taps
   const lastSent: Record<string, number> = {};
 
   function getVisitorId() {
@@ -37,41 +40,56 @@ export const useSoftwareDownloads = () => {
   /**
    * Sends the click to the backend.
    * Never throws, so analytics can never break the page.
+   * `keepalive` lets the request finish even if the page is left
+   * straight away (download starts or the app opens).
    */
-  async function recordClick(platform: SoftwarePlatform) {
+  async function recordClick(
+    platform: SoftwarePlatform,
+    action: SoftwareAction = "download",
+  ) {
     try {
-      const res = await $fetch(
-        `${apiBase}/api/analytics/software/download-click`,
-        {
-          method: "POST",
-          body: {
-            platform,
-            visitorId: getVisitorId(),
-            source: "examtips-website",
-          },
-          timeout: 2000,
-        }
-      );
-
-      return res;
+      return await $fetch(`${apiBase}/api/analytics/software/download-click`, {
+        method: "POST",
+        body: {
+          platform,
+          action,
+          visitorId: getVisitorId(),
+          source: "examtips-website",
+        },
+        timeout: 2000,
+        keepalive: true,
+      });
     } catch (error) {
-      console.warn("Could not record download click:", error);
+      console.warn("Could not record click:", error);
     }
   }
 
   /**
    * Windows and Android: record the click, then start the download.
-   * The download still starts if the analytics request fails.
+   * The click is sent in the background, so the download starts at once
+   * and still starts if the analytics request fails.
    */
-  async function downloadSoftware(
+  function downloadSoftware(
     platform: "windows" | "android",
-    driveUrl: string
+    driveUrl: string,
   ) {
-    try {
-      await recordClick(platform);
-    } finally {
-      window.location.assign(driveUrl);
-    }
+    void recordClick(platform, "download");
+    window.location.assign(driveUrl);
+  }
+
+  /**
+   * Android: user tapped "Open in app" (or "I already have the app").
+   * Only records the click. The link itself opens the app.
+   */
+  function trackOpenClick(platform: "android" = "android") {
+    if (!import.meta.client) return;
+
+    const key = `open-${platform}`;
+    const now = Date.now();
+    if (now - (lastSent[key] ?? 0) < 3000) return;
+    lastSent[key] = now;
+
+    void recordClick(platform, "open");
   }
 
   /**
@@ -85,8 +103,8 @@ export const useSoftwareDownloads = () => {
     if (now - (lastSent[platform] ?? 0) < 3000) return;
     lastSent[platform] = now;
 
-    void recordClick(platform);
+    void recordClick(platform, "download");
   }
 
-  return { downloadSoftware, trackInstallClick };
+  return { downloadSoftware, trackOpenClick, trackInstallClick };
 };

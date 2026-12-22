@@ -4,7 +4,7 @@ definePageMeta({ layout: false });
 const config = useRuntimeConfig();
 const route = useRoute();
 
-const { downloadSoftware } = useSoftwareDownloads();
+const { downloadSoftware, trackOpenClick } = useSoftwareDownloads();
 const { platform } = useInstallPrompt();
 
 // Add "com.virex.cbt.debug" to this list only when testing the debug build on the emulator
@@ -124,6 +124,7 @@ function downloadDesktop() {
 // Called when the user taps an Open link. If the page goes to the background,
 // the app really opened, so remember it for next time.
 function onOpenClick() {
+  trackOpenClick("android");
   const onHide = () => {
     if (document.visibilityState === "hidden") {
       try {
