@@ -7,7 +7,7 @@ const route = useRoute();
 const { downloadSoftware } = useSoftwareDownloads();
 const { platform } = useInstallPrompt();
 
-// Release app first. The debug app (second) only matters when testing on the emulator.
+// Add "com.virex.cbt.debug" to this list only when testing the debug build on the emulator
 const APP_PACKAGES = ["com.virex.cbt"];
 const APP_PACKAGE = APP_PACKAGES[0]!;
 const APP_HOST = "www.app.examtips.abanise.com";
@@ -19,6 +19,9 @@ const DEFAULT_APK_URL =
 // Put your Windows download link here
 const DESKTOP_URL = "https://www.examtips.abanise.com/";
 
+// Remembers on this phone that the app opened successfully once
+const REMEMBER_KEY = "examtips-app-opened";
+
 // Only allow a path on this site, never another website
 const next = computed(() => {
   const value = String(route.query.next || "/");
@@ -27,33 +30,42 @@ const next = computed(() => {
 
 // null = still checking, true = app installed, false = not installed
 const appInstalled = ref<boolean | null>(null);
-// which package was found (release or debug), used for the Open link
+// which package was found, used for the Open link
 const installedPackage = ref<string>(APP_PACKAGE);
 
 onMounted(async () => {
+  // 1) remembered from an earlier successful open
+  try {
+    if (localStorage.getItem(REMEMBER_KEY) === "1") appInstalled.value = true;
+  } catch {}
+
+  // 2) ask Chrome which related apps are installed
   try {
     const nav = navigator as any;
-    if (!nav.getInstalledRelatedApps) {
-      console.log("[app-check] getInstalledRelatedApps not supported");
-      appInstalled.value = false;
-      return;
-    }
-    const apps = (await Promise.race([
-      nav.getInstalledRelatedApps(),
-      // never wait more than 2 seconds
-      new Promise((resolve) => setTimeout(() => resolve([]), 2000)),
-    ])) as any[];
-    console.log("[app-check] related apps found:", apps);
+    if (nav.getInstalledRelatedApps) {
+      const apps = (await Promise.race([
+        nav.getInstalledRelatedApps(),
+        // never wait more than 2 seconds
+        new Promise((resolve) => setTimeout(() => resolve([]), 2000)),
+      ])) as any[];
+      console.log("[app-check] related apps found:", apps);
 
-    const found = apps.find(
-      (a) => a.platform === "play" && APP_PACKAGES.includes(a.id),
-    );
-    if (found) installedPackage.value = found.id;
-    appInstalled.value = Boolean(found);
+      const found = apps.find(
+        (a) => a.platform === "play" && APP_PACKAGES.includes(a.id),
+      );
+      if (found) {
+        installedPackage.value = found.id;
+        appInstalled.value = true;
+      }
+    } else {
+      console.log("[app-check] getInstalledRelatedApps not supported");
+    }
   } catch (e) {
     console.log("[app-check] failed:", e);
-    appInstalled.value = false;
   }
+
+  // not found anywhere: show Download (never overwrite a remembered true)
+  if (appInstalled.value === null) appInstalled.value = false;
 });
 
 // Latest Android APK from your backend (lazy: the page shows straight away)
@@ -108,6 +120,23 @@ function downloadAndroid() {
 function downloadDesktop() {
   if (desktopLink.value) void downloadSoftware("windows", desktopLink.value);
 }
+
+// Called when the user taps an Open link. If the page goes to the background,
+// the app really opened, so remember it for next time.
+function onOpenClick() {
+  const onHide = () => {
+    if (document.visibilityState === "hidden") {
+      try {
+        localStorage.setItem(REMEMBER_KEY, "1");
+      } catch {}
+    }
+  };
+  document.addEventListener("visibilitychange", onHide, { once: true });
+  setTimeout(
+    () => document.removeEventListener("visibilitychange", onHide),
+    3000,
+  );
+}
 </script>
 
 <template>
@@ -140,6 +169,7 @@ function downloadDesktop() {
             v-if="appInstalled"
             :href="openInApp"
             class="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0794bd] px-5 py-4 font-semibold text-white shadow-lg"
+            @click="onOpenClick"
           >
             <Icon name="lucide:external-link" class="h-5 w-5" />
             Open in ExamTips app
@@ -163,6 +193,7 @@ function downloadDesktop() {
             <a
               :href="openInApp"
               class="block text-sm font-medium text-slate-300 underline"
+              @click="onOpenClick"
             >
               I already have the app. Open it
             </a>
