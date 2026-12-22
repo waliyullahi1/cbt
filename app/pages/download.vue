@@ -8,7 +8,7 @@ const { downloadSoftware } = useSoftwareDownloads();
 const { platform } = useInstallPrompt();
 
 // Release app first. The debug app (second) only matters when testing on the emulator.
-const APP_PACKAGES = ["com.virex.cbt", "com.virex.cbt.debug"];
+const APP_PACKAGES = ["com.virex.cbt"];
 const APP_PACKAGE = APP_PACKAGES[0]!;
 const APP_HOST = "www.app.examtips.abanise.com";
 
@@ -187,7 +187,7 @@ function downloadDesktop() {
         class="mt-8 inline-flex items-center gap-2 text-sm text-slate-300 hover:text-white"
       >
         <Icon name="lucide:arrow-left" class="h-4 w-4" />
-        Backs to home
+        Back to home
       </NuxtLink>
     </div>
   </main>
