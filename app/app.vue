@@ -3,7 +3,7 @@
     <VitePwaManifest />
 
   <div
-     v-if="!startupReady || keepSplash || holdForAnimation"
+     v-if="!isDownloadPage && (!startupReady || keepSplash || holdForAnimation)"
     class="sp"
   >
     <div class="sp-stack">
