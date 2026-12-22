@@ -14,13 +14,13 @@ export default defineNuxtRouteMiddleware((to) => {
     if (import.meta.dev && !to.query.forceDownload) return;
 
     // Never redirect the download page or its subroutes.
-    if (
-        EXEMPT.some(
-            (path) => to.path === path || to.path.startsWith(path + "/")
-        )
-    ) {
-        return;
-    }
+    // if (
+    //     EXEMPT.some(
+    //         (path) => to.path === path || to.path.startsWith(path + "/")
+    //     )
+    // ) {
+    //     return;
+    // }
 
     // Allow Tauri Android and desktop applications.
     if ("__TAURI_INTERNALS__" in window) return;
