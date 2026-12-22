@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue"
 
 const appState = useAppState()
 
-const emit = defineEmits(["gohome", "view", "review"])
+const emit = defineEmits(["gohome"])
 
 // ==========================================
 // AUTH
@@ -220,77 +220,129 @@ const bandClass = (pct: unknown) => {
 }
 
 // ==========================================
+// READ A SAVED RECORD
+// Saved exams can come back in different shapes (JSON text, nested
+// under result/data, questions inside each subject). Turn any of them
+// into the shape /exam expects: every question has a string `subject`.
+// ==========================================
+
+const parseJson = (value: any): any => {
+  if (typeof value !== "string") return value
+  try {
+    return JSON.parse(value)
+  } catch {
+    return value
+  }
+}
+
+const asList = (value: unknown): any[] => {
+  const parsed = parseJson(value)
+  return Array.isArray(parsed) ? parsed : []
+}
+
+const subjectId = (value: any): string => {
+  if (value && typeof value === "object") {
+    return String(value.id || value.subject || value.name || "")
+  }
+  return String(value ?? "")
+}
+
+const readRecord = (raw: any) => {
+  const record = parseJson(raw) || {}
+  const layers = [record, parseJson(record.data), parseJson(record.result)]
+    .filter((layer) => layer && typeof layer === "object")
+
+  const savedSubjects =
+    layers.map((l) => asList(l.subjects)).find((list) => list.length) || []
+
+  let questions =
+    layers.map((l) => asList(l.questions)).find((list) => list.length) || []
+
+  // No flat list: collect the questions stored inside each subject
+  if (!questions.length) {
+    questions = savedSubjects.flatMap((s: any) =>
+      asList(s?.questions).map((q) => ({ ...parseJson(q), subject: q.subject || s.id }))
+    )
+  }
+
+  const onlySubject =
+    savedSubjects.length === 1 ? subjectId(savedSubjects[0]) : ""
+
+  const groups: Record<string, any> = {}
+
+  const cleaned = questions.map((item: any) => {
+    const q = parseJson(item)
+    const id =
+      subjectId(q.subject || q.subjectId || q.subject_id) || onlySubject || "exam"
+    const userAnswer = q.userAnswer ?? q.user_answer ?? q.selectedAnswer ?? null
+    const answer = q.answer ?? q.correctAnswer ?? q.correct_answer
+    const question = {
+      ...q,
+      subject: id,
+      options: parseJson(q.options) || {},
+      userAnswer,
+      answer,
+    }
+
+    groups[id] ||= {
+      id,
+      name: id,
+      total: 0,
+      answered: 0,
+      unanswered: 0,
+      correct: 0,
+      wrong: 0,
+    }
+
+    const group = groups[id]
+    const answered = userAnswer !== null && userAnswer !== ""
+    group.total++
+
+    if (!answered) group.unanswered++
+    else {
+      group.answered++
+      if (userAnswer === answer) group.correct++
+      else group.wrong++
+    }
+
+    return question
+  })
+
+  const subjects = Object.values(groups).map((group: any) => ({
+    ...group,
+    score: Number(((group.correct / group.total) * 100).toFixed(2)),
+    maxScore: group.total,
+  }))
+
+  return { record, subjects, questions: cleaned }
+}
+
+// ==========================================
 // VIEW EXAM RESULT
 // ==========================================
 
 const view = async (id: string | number) => {
   try {
-    const exam = await loadOne(id)
+    const saved = await loadOne(id)
 
-    if (!exam) {
+    if (!saved) {
       alert("Exam record not found.")
       return
     }
 
-    const questions = Array.isArray(exam.questions) ? exam.questions : []
+    const { record, subjects, questions } = readRecord(saved)
 
-    const subjectMap = questions.reduce(
-      (groups: Record<string, any>, question: any) => {
-        const subject = question.subject
+    // Stay here instead of opening an empty exam page
+    if (!questions.length) {
+      console.error("Saved record has no questions:", saved)
+      alert("This record has no saved questions, so it can't be previewed.")
+      return
+    }
 
-        if (!subject) return groups
-
-        if (!groups[subject]) {
-          groups[subject] = {
-            id: subject,
-            name: subject,
-            total: 0,
-            answered: 0,
-            unanswered: 0,
-            correct: 0,
-            wrong: 0,
-            questions: [],
-          }
-        }
-
-        groups[subject].questions.push(question)
-        groups[subject].total++
-
-        const answered =
-          question.userAnswer !== null &&
-          question.userAnswer !== undefined &&
-          question.userAnswer !== ""
-
-        if (answered) {
-          groups[subject].answered++
-        } else {
-          groups[subject].unanswered++
-        }
-
-        if (question.isCorrect) {
-          groups[subject].correct++
-        } else if (answered) {
-          groups[subject].wrong++
-        }
-
-        return groups
-      },
-      {}
-    )
-
-    exam.subjects = Object.values(subjectMap).map((subject: any) => ({
-      ...subject,
-      score:
-        subject.total > 0
-          ? Number(((subject.correct / subject.total) * 100).toFixed(2))
-          : 0,
-      maxScore: subject.total,
-    }))
-
-    appState.value.selectedSubjectsView = exam.subjects
-    appState.value.examQuestionsView = exam.questions
+    appState.value.selectedSubjectsView = subjects
+    appState.value.examQuestionsView = questions
     appState.value.reviewQuestions = true
-    appState.value.examResult = exam
+    appState.value.examResult = { ...record, subjects, questions }
 
     await navigateTo("/exam")
   } catch (error) {
@@ -612,7 +664,7 @@ const deleteHistory = async (id: string | number) => {
               <button
                 type="button"
                 class="inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-blue-50 px-3 text-xs font-bold text-[#0A6CFF] transition hover:bg-blue-100 active:scale-[0.97]"
-                @click="emit('review', exam.id)"
+                @click="view(exam.id)"
               >
                 <Icon name="lucide:list-checks" class="h-4 w-4 shrink-0" />
                 <span>Review answers</span>

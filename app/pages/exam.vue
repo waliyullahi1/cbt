@@ -501,7 +501,7 @@ const buildGroups = (subjects, questions) => {
         currentQuestion: 1,
         answered: 0,
         questions: questionList
-          .filter((question) => question?.subject === subject.id)
+          .filter((question) => String(question?.subject) === String(subject.id))
           .map((question) => ({
             ...question,
             index: globalIndex++,

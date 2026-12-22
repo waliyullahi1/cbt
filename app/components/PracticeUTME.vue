@@ -1384,6 +1384,10 @@ const startExam = async () => {
   if (isStarting.value) return;
 
   appState.value.reviewQuestions = false;
+  // Forget any old result that was being previewed
+  appState.value.selectedSubjectsView = [];
+  appState.value.examQuestionsView = [];
+  appState.value.examResult = null;
 
   if (selectedSubjects.value.length === 0) {
     alert("Please select at least one subject.");

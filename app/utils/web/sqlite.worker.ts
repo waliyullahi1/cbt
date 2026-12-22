@@ -166,33 +166,80 @@ async function handleMessage(msg: Msg): Promise<unknown> {
 // ==================================================
 // POOL LOCKING (one tab or worker uses OPFS at a time)
 // ==================================================
+// The connection stays open between messages. Closing it after every
+// message threw away BEGIN TRANSACTION and last_insert_rowid().
+// It is released after a short quiet period, never during a transaction.
 
-async function runMessage(msg: Msg): Promise<unknown> {
-  return navigator.locks.request(POOL_LOCK, async () => {
-    const p = await getPool()
-    await p.unpauseVfs()
+const IDLE_MS = 250
+const STUCK_TRANSACTION_MS = 15000
 
-    try {
-      return await handleMessage(msg)
-    } finally {
-      // Connections must be closed before the pool can be paused
-      for (const name of [...connections.keys()]) closeConnection(name)
-
-      p.pauseVfs()
-    }
-  })
-}
+let releaseLock: (() => void) | null = null
+let releaseTimer: ReturnType<typeof setTimeout> | undefined
 
 // Serialize all messages handled by this worker.
 let operationQueue: Promise<void> = Promise.resolve()
+
+async function acquirePool(): Promise<void> {
+  if (releaseLock) return
+
+  await new Promise<void>((ready, fail) => {
+    navigator.locks
+      .request(POOL_LOCK, async () => {
+        const p = await getPool()
+        await p.unpauseVfs()
+
+        // Hold the lock until releasePool() is called
+        await new Promise<void>((done) => {
+          releaseLock = done
+          ready()
+        })
+      })
+      .catch(fail)
+  })
+}
+
+function releasePool(): void {
+  if (!releaseLock) return
+
+  // Closing also rolls back a transaction that was never finished
+  for (const name of [...connections.keys()]) closeConnection(name)
+
+  pool.pauseVfs()
+  releaseLock()
+  releaseLock = null
+}
+
+function inTransaction(): boolean {
+  return [...connections.values()].some(
+    (db) => !sqlite3Module.capi.sqlite3_get_autocommit(db.pointer),
+  )
+}
+
+function scheduleRelease(): void {
+  const delay = inTransaction() ? STUCK_TRANSACTION_MS : IDLE_MS
+
+  releaseTimer = setTimeout(() => {
+    operationQueue = operationQueue
+      .then(releasePool)
+      .catch((error) => console.error('[sqlite worker] release failed', error))
+  }, delay)
+}
 
 self.onmessage = (event: MessageEvent<Msg>) => {
   const msg = event.data
 
   operationQueue = operationQueue
     .then(async () => {
-      const result = await runMessage(msg)
-      self.postMessage({ id: msg.id, result })
+      clearTimeout(releaseTimer)
+      await acquirePool()
+
+      try {
+        const result = await handleMessage(msg)
+        self.postMessage({ id: msg.id, result })
+      } finally {
+        clearTimeout(releaseTimer)
+        scheduleRelease()
+      }
     })
     .catch((error) => {
       self.postMessage({

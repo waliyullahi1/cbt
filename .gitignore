@@ -21,6 +21,7 @@ logs
 
 # Android release signing
 src-tauri/gen/android/keystore.properties
+src-tauri/gen/android/app/google-services.json
 *.jks
 *.keystore
 

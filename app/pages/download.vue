@@ -14,7 +14,7 @@ const APP_HOST = "www.app.examtips.abanise.com";
 
 // Shown straight away. The API link replaces it when it arrives.
 const DEFAULT_APK_URL =
-  "https://github.com/alfaabanise-ctrl/examtips/releases/download/v1.1.0/app-universal-release.apk";
+  "https://github.com/alfaabanise-ctrl/examtips/releases/download/v1.1.1/app-universal-release.apk";
 
 // Put your Windows download link here
 const DESKTOP_URL = "https://www.examtips.abanise.com/";
