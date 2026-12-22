@@ -1,13 +1,10 @@
 
-
-  
 // Routes that are exempt from the automatic redirect.
-// These pages can be accessed normally on every device.
 const EXEMPT = ['/download']
 
 // Allow installed PWAs to continue using the website.
-// true = Installed PWA can access the website.
-// false = Installed PWA follows the normal redirect rules.
+// true = Allow installed PWAs.
+// false = Redirect installed PWAs to the download page.
 const ALLOW_INSTALLED_PWA = false
 
 // Global Nuxt route middleware.
@@ -41,23 +38,15 @@ export default defineNuxtRouteMiddleware((to) => {
   // Allow iOS users to access the website.
   if (isIOS) return
 
-  // Detect Android phones and tablets.
-  const isAndroid = /Android/i.test(ua)
-
-  // Allow Android browsers to access the website normally.
-  if (isAndroid) return
-
   // Detect installed PWAs.
   const installedPwa =
     window.matchMedia('(display-mode: standalone)').matches
 
-  // Allow installed PWAs if the setting is enabled.
+  // Allow installed PWAs only if the setting is enabled.
   if (ALLOW_INSTALLED_PWA && installedPwa) return
 
-  // Redirect remaining devices, such as Windows and Linux browsers,
+  // Redirect Android browsers, Windows, Linux and other devices
   // to the download page.
-  //
-  // Preserve the original destination in the "next" query parameter.
   return navigateTo({
     path: '/download',
     query: {
