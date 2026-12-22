@@ -12,7 +12,7 @@
 //const ALLOW_INSTALLED_PWA = false
 
 // Nuxt route middleware runs whenever a user navigates to a route.
-//export default defineNuxtRouteMiddleware((to) => {
+export default defineNuxtRouteMiddleware((to) => {
 
   // Run this middleware only in the browser.
   // Do not execute it during server-side rendering.
@@ -84,4 +84,4 @@
       //next: to.fullPath
     //}
   //})
-//})
+})
