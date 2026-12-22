@@ -7,7 +7,7 @@ const ALLOW_INSTALLED_PWA = false;
 
 export default defineNuxtRouteMiddleware((to) => {
     // Only run in the browser.
-    if (!import.meta.client) return;
+    // if (!import.meta.client) return;
 
     // Skip redirects during local development.
     // Use ?forceDownload=1 to test locally.
