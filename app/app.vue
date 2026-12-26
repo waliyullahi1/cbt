@@ -1,5 +1,6 @@
 <template>
   <div>
+  <NotifyPrompt v-if="startupReady && !keepSplash && !holdForAnimation" />
   <UpdateNotice />
     <VitePwaManifest />
 
