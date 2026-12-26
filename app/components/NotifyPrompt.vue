@@ -1,17 +1,22 @@
 <script setup>
-import { ref, onMounted } from "vue";
+import { ref, computed, onMounted, onBeforeUnmount } from "vue";
 import { isTauri } from "@tauri-apps/api/core";
 
 const { subscribe } = usePush();
+const auth = useExamTipsAuth();
 const mode = ref(""); // "install" | "allow" | "blocked"
 const busy = ref(false);
 const error = ref("");
-const SNOOZE_KEY = "notify-prompt-later";
-const THREE_DAYS = 3 * 24 * 60 * 60 * 1000;
 
-onMounted(() => {
+// Ask for permission only after login, so the login page is never covered
+const loggedIn = computed(() => {
+  const u = auth.user?.value ?? auth.user;
+  return !!(u?._id ?? u?.id);
+});
+const show = computed(() => mode.value === "install" || (!!mode.value && loggedIn.value));
+
+const check = () => {
   if (isTauri()) return;
-  if (Date.now() - Number(localStorage.getItem(SNOOZE_KEY) || 0) < THREE_DAYS) return;
 
   const isIOS =
     /iphone|ipad|ipod/i.test(navigator.userAgent) ||
@@ -20,6 +25,7 @@ onMounted(() => {
     window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 
   // iPhone only allows web notifications from the Home Screen app
+  mode.value = "";
   if (isIOS && !installed) mode.value = "install";
   else if ("Notification" in window) {
     if (Notification.permission === "default") mode.value = "allow";
@@ -27,10 +33,12 @@ onMounted(() => {
   }
 });
 
-const later = () => {
-  localStorage.setItem(SNOOZE_KEY, String(Date.now()));
-  mode.value = "";
-};
+// Check again when the user comes back from Settings
+onMounted(() => {
+  check();
+  document.addEventListener("visibilitychange", check);
+});
+onBeforeUnmount(() => document.removeEventListener("visibilitychange", check));
 
 const allow = async () => {
   busy.value = true;
@@ -44,7 +52,9 @@ const allow = async () => {
     } else if (result === "denied") mode.value = "blocked";
   } catch (e) {
     console.error("Enable notifications failed:", e);
-    error.value = "Could not turn on notifications. Please log in and try again.";
+    // Permission already given: let the user in, the app registers again next time
+    if (Notification.permission === "granted") mode.value = "";
+    else error.value = "Could not turn on notifications. Please try again.";
   } finally {
     busy.value = false;
   }
@@ -52,7 +62,7 @@ const allow = async () => {
 </script>
 
 <template>
-  <div v-if="mode" class="fixed inset-0 z-[90] flex items-end justify-center bg-black/50 p-3 sm:items-center">
+  <div v-if="show" class="fixed inset-0 z-[90] flex items-end justify-center bg-black/50 p-3 sm:items-center">
     <div class="w-full max-w-sm rounded-2xl bg-white p-5 text-[#0A2A66] shadow-2xl">
       <template v-if="mode === 'install'">
         <h2 class="text-[16px] font-extrabold">Add ExamTips to your Home Screen</h2>
@@ -76,10 +86,12 @@ const allow = async () => {
       <template v-else>
         <h2 class="text-[16px] font-extrabold">Notifications are off</h2>
         <p class="mt-2 text-[13px]">Open your phone or browser <b>Settings</b>, find notifications for ExamTips and switch them on.</p>
+        <button type="button" class="mt-4 w-full rounded-full bg-[#1A66F5] py-2.5 text-[13px] font-bold text-white" @click="check">
+          I have turned it on
+        </button>
       </template>
 
       <p v-if="error" class="mt-2 text-[12px] text-red-600">{{ error }}</p>
-      <button type="button" class="mt-3 w-full text-[12px] font-bold text-[#5B6E8F]" @click="later">Remind me later</button>
     </div>
   </div>
 </template>
