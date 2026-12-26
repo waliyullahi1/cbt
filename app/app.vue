@@ -337,7 +337,7 @@ async function initializeCore(errors: string[]): Promise<void> {
 
 /* LIGHT INITIALIZATION */
 async function resumeUi(errors: string[]): Promise<void> {
-  await runStep("Restoring your session...", () => auth.initialize(), errors)
+  await runStep("Restoring your session....", () => auth.initialize(), errors)
   await runStep(
     "Opening the application databases...",
     () => initializeDatabases({ includeContent: false }),
