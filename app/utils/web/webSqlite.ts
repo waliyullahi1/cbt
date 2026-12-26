@@ -1,3 +1,5 @@
+import { isTauri } from '@tauri-apps/api/core'
+
 // ==================================================
 // TYPES
 // ==================================================
@@ -13,7 +15,7 @@ export type WebDatabase = {
     params?: unknown[],
   ): Promise<{
     rowsAffected: number
-    lastInsertId: number | null
+    lastInsertId?: number | null
   }>
 }
 
@@ -39,6 +41,15 @@ type DatabaseMessage =
   | { type: 'install'; name: string; bytes: ArrayBuffer; replace: boolean }
   | { type: 'select'; name: string; sql: string; params?: unknown[] }
   | { type: 'execute'; name: string; sql: string; params?: unknown[] }
+
+// ==================================================
+// PLATFORM DETECTION
+// ==================================================
+
+// true in the Tauri desktop and Android apps, false in browser / PWA
+export function isTauriApp(): boolean {
+  return isTauri()
+}
 
 // ==================================================
 // WORKER STATE
@@ -171,7 +182,7 @@ export function openWebDatabase(rawName: string): WebDatabase {
 }
 
 // ==================================================
-// BUNDLED DATABASE INSTALLATION
+// BUNDLED DATABASE INSTALLATION (BROWSER / PWA ONLY)
 // ==================================================
 
 // Add a new database here (and in scripts/db-version.mjs)
@@ -181,10 +192,10 @@ const BUNDLED_DATABASES = [
   'dictionary.db',
 ] as const
 
-// Per-database versions installed on this device: { "questions.db": "a3f9c21b7e04" }
+// Per-database versions installed on this device
 const VERSIONS_KEY = 'examtips-db-versions'
 
-// Databases this device has changed: { "questions.db": true }
+// Databases this device has changed
 const EDITED_KEY = 'examtips-db-edited'
 
 let installationPromise: Promise<void> | null = null
@@ -258,6 +269,9 @@ export function installWebDatabases(appVersion: string): Promise<void> {
     return Promise.reject(new Error('Browser environment required.'))
   }
 
+  // The native app never installs web databases
+  if (isTauriApp()) return Promise.resolve()
+
   if (!installationPromise) {
     installationPromise = installDatabases(appVersion).catch((error) => {
       installationPromise = null
@@ -273,6 +287,8 @@ export function installWebDatabases(appVersion: string): Promise<void> {
 // ==================================================
 
 async function installDatabases(appVersion: string): Promise<void> {
+  if (isTauriApp()) return
+
   const remoteVersions = await fetchRemoteVersions()
   const installedVersions = readInstalledVersions()
 
@@ -289,25 +305,21 @@ async function installDatabases(appVersion: string): Promise<void> {
     const upToDate =
       installed && installedVersions[name] === targetVersion
 
-    // Reuse when current, or when the version file cannot be reached (offline)
+    // Reuse when current, or when the version file cannot be reached
     if (installed && (upToDate || !remoteVersions)) {
       console.info(`[ExamTips DB] Reusing existing ${name}`)
-
       continue
     }
 
     // Never overwrite a database that has local edits
     if (installed && readEdited()[name]) {
       console.info(`[ExamTips DB] Keeping edited ${name}`)
-
       continue
     }
 
     // 2. Download the new version
     try {
-      console.info(
-        `[ExamTips DB] Downloading ${name} (${targetVersion})`,
-      )
+      console.info(`[ExamTips DB] Downloading ${name} (${targetVersion})`)
 
       const file = remote?.file ?? name
 
@@ -317,9 +329,7 @@ async function installDatabases(appVersion: string): Promise<void> {
       )
 
       if (!response.ok) {
-        throw new Error(
-          `HTTP ${response.status}: ${response.statusText}`,
-        )
+        throw new Error(`HTTP ${response.status}: ${response.statusText}`)
       }
 
       const bytes = await response.arrayBuffer()
@@ -347,17 +357,16 @@ async function installDatabases(appVersion: string): Promise<void> {
         [bytes],
       )
 
-      // Save the version only after this database installed successfully
+      // Save the version only after a successful install
       saveInstalledVersion(name, targetVersion)
 
       console.info(`[ExamTips DB] Installed ${name}`)
     } catch (error) {
       console.error(`[ExamTips DB] Failed to install ${name}`, error)
 
-      // Preserve a previously installed database.
+      // Preserve a previously installed database
       if (installed) {
         console.warn(`[ExamTips DB] Keeping existing ${name}`)
-
         continue
       }
 
@@ -377,10 +386,7 @@ async function installDatabases(appVersion: string): Promise<void> {
       console.info(`[ExamTips DB] Persistent storage: ${persistent}`)
     }
   } catch (error) {
-    console.warn(
-      '[ExamTips DB] Storage persistence request failed:',
-      error,
-    )
+    console.warn('[ExamTips DB] Storage persistence request failed:', error)
   }
 }
 
@@ -400,6 +406,8 @@ export async function resetWebDatabase(
   name: (typeof BUNDLED_DATABASES)[number],
   appVersion = 'unversioned',
 ): Promise<void> {
+  if (isTauriApp()) return
+
   if (!(await fetchRemoteVersions())) {
     throw new Error('Connect to the internet to reset the database.')
   }
@@ -410,24 +418,22 @@ export async function resetWebDatabase(
 }
 
 // ==================================================
-// PLATFORM DETECTION
-// ==================================================
-
-export function isTauriApp(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    '__TAURI_INTERNALS__' in window
-  )
-}
-
-// ==================================================
 // UNIFIED DATABASE LOADER
 // ==================================================
 
 export async function loadDatabase(
   connectionString: string,
 ): Promise<WebDatabase> {
-  // All clients use SQLite WASM and OPFS, including installed PWAs.
+  // Native app: real SQLite through the Tauri SQL plugin
+  if (isTauriApp()) {
+    const { default: Database } = await import('@tauri-apps/plugin-sql')
+
+    console.info('[database] native SQLite:', connectionString)
+
+    return (await Database.load(connectionString)) as unknown as WebDatabase
+  }
+
+  // Browser / PWA: SQLite WASM and OPFS
   const name = connectionString
     .replace(/^sqlite:/, '')
     .split('?')[0]
@@ -439,9 +445,7 @@ export async function loadDatabase(
     name === '.' ||
     name === '..'
   ) {
-    throw new Error(
-      `Invalid database connection string: ${connectionString}`,
-    )
+    throw new Error(`Invalid database connection string: ${connectionString}`)
   }
 
   // Make sure the file is installed before the first query

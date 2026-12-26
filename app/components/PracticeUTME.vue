@@ -100,6 +100,9 @@
           </div>
         </section>
 
+        <!-- RESTRICTED: ACTIVATE -->
+       
+
         <!-- SECTION TITLE -->
         <section class="mt-4 flex items-end justify-between px-2 sm:px-4">
           <div class="min-w-0">
@@ -198,10 +201,10 @@
                   <div class="relative">
                     <select
   v-model="subject.year"
+  :disabled="restricted && !appLock.policy.value.allowYearChange"
   class="w-full appearance-none rounded-xl border border-slate-200/70 bg-white px-2.5 py-1.5 pr-6 text-[12px] text-[#0A2A66] outline-none focus:border-[#1A66F5]"
 >
   <option value="all">All Years</option>
-    {{subject.year}}
   <option
     v-for="year in getAvailableYears(subject)"
     :key="year"
@@ -233,7 +236,7 @@
                       class="w-full appearance-none rounded-xl border border-slate-200/70 bg-white px-2.5 py-1.5 pr-6 text-[12px] text-[#0A2A66] outline-none focus:border-[#1A66F5]"
                     >
                       <option
-                        v-for="number in subject.questionOptions"
+                        v-for="number in (restricted ? [subject.questions] : subject.questionOptions)"
                         :key="number"
                         :value="number"
                       >
@@ -566,11 +569,10 @@
     />
   </div>
 </template>
- <script setup>
-
-import { ref, computed, watch, onMounted } from "vue";
+<script setup>
+import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
 import subjectsdetails from "~/data/subjectdetail.js";
-import { isSoftwareActivated } from "~/composables/useSoftwareSecurity";
+import { isSoftwareActivated, hasLicense, useSoftwareSecurity } from "~/composables/useSoftwareSecurity";
 import {
   durationToSeconds,
   formatDurationLabel,
@@ -585,47 +587,18 @@ import {
 const { getQuestions, getPassageSets, getTopicsBySubject, loadSubjects } =
   useQuestionSearch();
 
-/*
-|--------------------------------------------------------------------------
-| Emits & App State
-|--------------------------------------------------------------------------
-*/
-
 const emit = defineEmits(["gohome"]);
 const appState = useAppState();
-const available = ref([]);
+const appLock = useAppLock();
 
-/*
-|--------------------------------------------------------------------------
-| Exam year rules (change these numbers when a new year is added)
-|--------------------------------------------------------------------------
-| English Language uses ENGLISH_YEAR, every other subject uses OTHER_YEAR.
-| - This is the year that is selected when a subject is added.
-| - Free users are always held to this year (they never get "All Years").
-| - Subscribers can still pick any year or "All Years" from the dropdown.
-|--------------------------------------------------------------------------
-*/
+/* ---------- Exam rules ---------- */
 
 const ENGLISH_YEAR = 2026;
 const OTHER_YEAR = 2026;
 
-/*
-|--------------------------------------------------------------------------
-| English passage settings (change these numbers to tune the exam)
-|--------------------------------------------------------------------------
-| Each English exam gets exactly ONE reading passage and ONE gap-fill
-| (cloze) passage. Every question of a chosen passage is included, so the
-| passage always shows with all its questions.
-|--------------------------------------------------------------------------
-*/
-
-const COMPREHENSION_PASSAGES = [1, 1]; // min, max reading passages
-const CLOZE_PASSAGES = [1, 1]; // min, max fill-the-gap passages
-const PASSAGE_SHARE = 0.8; // passages use at most 80% of the questions
-
-// true  = if the student picks ONLY passage topics, keep adding passages
-//         until the exam is full
-// false = never add more than the numbers above
+const COMPREHENSION_PASSAGES = [1, 1];
+const CLOZE_PASSAGES = [1, 1];
+const PASSAGE_SHARE = 0.8;
 const FILL_WITH_MORE_PASSAGES = false;
 
 const COMPREHENSION_TOPIC = "Comprehension";
@@ -635,18 +608,12 @@ const PASSAGE_TOPICS = [COMPREHENSION_TOPIC, CLOZE_TOPIC];
 const isEnglish = (subject) =>
   normalizeSubjectId(subject.id) === "english-language";
 
-// Set to false to silence the timing logs once you are done measuring
 const DEBUG_TIMING = true;
 
-/*
-|--------------------------------------------------------------------------
-| Subscription
-|--------------------------------------------------------------------------
-*/
+/* ---------- Subscription ---------- */
 
-// Opens the same page as the "Activate account" button on the index page
 const goToActivation = () => {
-  pendingExam.value = false; // don't open the exam after the prompt closes
+  pendingExam.value = false;
   appState.value.currentPage = "ACTIVATEPRODUCT";
   appState.value.showSecond = true;
 };
@@ -666,11 +633,7 @@ const refreshSubscription = () => {
   isSubscribed.value = checkSubscribed();
 };
 
-/*
-|--------------------------------------------------------------------------
-| UI State
-|--------------------------------------------------------------------------
-*/
+/* ---------- UI state ---------- */
 
 const menuOpen = ref(false);
 const searchQuery = ref("");
@@ -683,20 +646,17 @@ const activeSubject = ref(null);
 const activeSubjectTopics = ref([]);
 const isStarting = ref(false);
 
-// Subscribe prompt
 const showSubscribe = ref(false);
 const subscribeMessage = ref(
   "Please click the button below to subscribe and get full access."
 );
-const pendingExam = ref(false); // exam is ready, waiting for the prompt to close
+const pendingExam = ref(false);
 
 const openSubscribePrompt = (message) => {
   subscribeMessage.value = message;
   showSubscribe.value = true;
 };
 
-// When the prompt closes (Maybe later, backdrop tap, or X) open the ready exam.
-// If the user tapped Subscribe, pendingExam was cleared first, so no navigation.
 watch(showSubscribe, async (open) => {
   if (!open && pendingExam.value) {
     pendingExam.value = false;
@@ -704,41 +664,45 @@ watch(showSubscribe, async (open) => {
   }
 });
 
-/*
-|--------------------------------------------------------------------------
-| Fetch Subjects
-|--------------------------------------------------------------------------
-*/
+/* ---------- Fetch subjects (FIXED) ---------- */
+
+const available = ref([]);
+const subjectsLoading = ref(false);
+const subjectsError = ref("");
 
 const fetchSubjects = async () => {
+  if (subjectsLoading.value) return;
+  subjectsLoading.value = true;
+  subjectsError.value = "";
+
   try {
     const result = await loadSubjects();
+    console.log("loadSubjects result:", result);
+
+    if (!Array.isArray(result)) {
+      throw new Error("loadSubjects did not return a list");
+    }
+
     available.value = result;
+
+    if (result.length === 0) {
+      subjectsError.value = "No subjects found in the question database.";
+    }
   } catch (error) {
     console.error("Failed to load subjects:", error);
+    subjectsError.value = `Could not load subjects: ${error?.message || error}`;
+  } finally {
+    subjectsLoading.value = false;
   }
 };
 
-/*
-|--------------------------------------------------------------------------
-| Exam Modes
-|--------------------------------------------------------------------------
-*/
+/* ---------- Modes, questions and marks ---------- */
 
 const examModes = [
   { label: "Practice", value: "practice" },
   { label: "Exam", value: "exam" },
   { label: "Timed", value: "timed" },
 ];
-
-/*
-|--------------------------------------------------------------------------
-| Default Questions & Marks
-|--------------------------------------------------------------------------
-| English Language: 60 questions = 100 marks
-| Every other subject: 40 questions = 100 marks
-|--------------------------------------------------------------------------
-*/
 
 const MARKS_PER_SUBJECT = 100;
 const QUESTION_OPTIONS = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
@@ -752,12 +716,6 @@ const getSubjectMarks = (subject) =>
       MARKS_PER_SUBJECT
   );
 
-/*
-|--------------------------------------------------------------------------
-| Selected Subjects
-|--------------------------------------------------------------------------
-*/
-
 const selectedSubjects = ref([
   {
     id: "english-language",
@@ -767,11 +725,36 @@ const selectedSubjects = ref([
   },
 ]);
 
-/*
-|--------------------------------------------------------------------------
-| Exam Settings
-|--------------------------------------------------------------------------
-*/
+/* ---------- Restriction / update lock ---------- */
+
+const restricted = computed(
+  () =>
+    appLock.locked.value &&
+    (appLock.policy.value.lockSubscribers || !hasLicense())
+);
+
+const applyLock = () => {
+  if (!restricted.value) return;
+  const rules = appLock.policy.value;
+
+  if (rules.maxSubjects > 0 && selectedSubjects.value.length > rules.maxSubjects) {
+    selectedSubjects.value = selectedSubjects.value.slice(0, rules.maxSubjects);
+  }
+
+  selectedSubjects.value.forEach((subject) => {
+    if (subject.questions > rules.questionLimit) subject.questions = rules.questionLimit;
+    if (!rules.allowTopics && subject.topics?.length) subject.topics = [];
+    if (!rules.allowYearChange) {
+      const year = defaultYearFor(subject);
+      if (subject.year !== year) subject.year = year;
+    }
+  });
+};
+
+const unlockApp = () =>
+  appLock.restrictedByAdmin.value ? goToActivation() : appLock.openUpdate();
+
+/* ---------- Exam settings ---------- */
 
 const examMode = ref("practice");
 const examDurationHours = ref(2);
@@ -786,17 +769,11 @@ const examDuration = computed(() =>
 const shuffleQuestions = ref(true);
 const shuffleOptions = ref(true);
 
-/*
-|--------------------------------------------------------------------------
-| Subject Helpers
-|--------------------------------------------------------------------------
-*/
+/* ---------- Subject helpers ---------- */
 
-const getSubjectDetails = (subject) => {
-  return subjectsdetails.find((item) => item.id === subject.id);
-};
+const getSubjectDetails = (subject) =>
+  subjectsdetails.find((item) => item.id === subject.id);
 
-// Years shown in the dropdown. Uses the same constants as the year rules above.
 const getAvailableYears = (subject) => {
   const years = getSubjectDetails(subject)?.years ?? [];
   const latestAllowed = isEnglish(subject) ? ENGLISH_YEAR : OTHER_YEAR;
@@ -806,8 +783,6 @@ const getAvailableYears = (subject) => {
     .sort((a, b) => Number(b) - Number(a));
 };
 
-// The year a subject starts with.
-// If that year is not in the subject's year list, use its latest year.
 const defaultYearFor = (subject) => {
   const years = getSubjectDetails(subject)?.years || [];
   const wanted = isEnglish(subject) ? ENGLISH_YEAR : OTHER_YEAR;
@@ -818,34 +793,18 @@ const defaultYearFor = (subject) => {
   return years.at(-1) ?? "all";
 };
 
-/*
-|--------------------------------------------------------------------------
-| Topic cache
-|--------------------------------------------------------------------------
-| getTopicsBySubject used to be called again and again. Now each subject's
-| topic list is fetched once and reused (the in-flight promise is cached too,
-| so parallel callers share one request).
-|--------------------------------------------------------------------------
-*/
-
 const topicsCache = new Map();
 
 const getCachedTopics = (subjectId) => {
   if (!topicsCache.has(subjectId)) {
     const request = getTopicsBySubject(subjectId).catch((error) => {
-      topicsCache.delete(subjectId); // don't cache failures
+      topicsCache.delete(subjectId);
       throw error;
     });
     topicsCache.set(subjectId, request);
   }
   return topicsCache.get(subjectId);
 };
-
-/*
-|--------------------------------------------------------------------------
-| Filtered Subjects
-|--------------------------------------------------------------------------
-*/
 
 const filteredSubjects = computed(() => {
   const query = searchQuery.value.toLowerCase().trim();
@@ -856,53 +815,33 @@ const filteredSubjects = computed(() => {
       subject.name.toLowerCase().includes(query) ||
       subject.id.toLowerCase().includes(query);
 
-    // "All" is the only category in use right now
-    const matchesCategory = activeCategory.value === "All";
-
-    return matchesSearch && matchesCategory;
+    return matchesSearch && activeCategory.value === "All";
   });
 });
 
-/*
-|--------------------------------------------------------------------------
-| Totals
-|--------------------------------------------------------------------------
-*/
-
-const totalQuestions = computed(() => {
-  return selectedSubjects.value.reduce(
+const totalQuestions = computed(() =>
+  selectedSubjects.value.reduce(
     (total, subject) => total + Number(subject.questions || 0),
     0
-  );
-});
+  )
+);
 
-const totalMarks = computed(() => {
-  return selectedSubjects.value.reduce(
+const totalMarks = computed(() =>
+  selectedSubjects.value.reduce(
     (total, subject) => total + getSubjectMarks(subject),
     0
-  );
-});
-
-/*
-|--------------------------------------------------------------------------
-| Exam Mode Label
-|--------------------------------------------------------------------------
-*/
+  )
+);
 
 const examModeLabel = computed(() => {
   const mode = examModes.find((item) => item.value === examMode.value);
   return mode?.label || "Practice";
 });
 
-/*
-|--------------------------------------------------------------------------
-| Topic Helpers
-|--------------------------------------------------------------------------
-*/
-
 const getTopicLabel = (subject) => {
   const count = subject.topics?.length || 0;
 
+  if (restricted.value && !appLock.policy.value.allowTopics) return "All Topics (Locked)";
   if (!isSubscribed.value) return "All Topics (Subscribe to choose)";
   if (count === 0) return "All Topics";
   if (count === 1) return subject.topics[0];
@@ -910,37 +849,22 @@ const getTopicLabel = (subject) => {
   return `${count} Topics Selected`;
 };
 
-/*
-|--------------------------------------------------------------------------
-| Subject Creation
-|--------------------------------------------------------------------------
-*/
+/* ---------- Subject selection ---------- */
 
-const createSubject = (subject) => {
-  return {
-    ...subject,
-    year: defaultYearFor(subject),
-    topics: [],
-    questions: getDefaultQuestions(subject.id),
-    questionOptions: [...QUESTION_OPTIONS],
-  };
-};
+const createSubject = (subject) => ({
+  ...subject,
+  year: defaultYearFor(subject),
+  topics: [],
+  questions: getDefaultQuestions(subject.id),
+  questionOptions: [...QUESTION_OPTIONS],
+});
 
-/*
-|--------------------------------------------------------------------------
-| Subject Selection
-|--------------------------------------------------------------------------
-*/
-
-const isSelected = (subject) => {
-  return selectedSubjects.value.some((item) => item.id === subject.id);
-};
+const isSelected = (subject) =>
+  selectedSubjects.value.some((item) => item.id === subject.id);
 
 const toggleSubject = (subject) => {
   if (isSelected(subject)) {
-    selectedSubjects.value = selectedSubjects.value.filter(
-      (item) => item.id !== subject.id
-    );
+    removeSubject(subject);
   } else {
     selectedSubjects.value.push(createSubject(subject));
   }
@@ -952,21 +876,21 @@ const removeSubject = (subject) => {
   );
 };
 
+// FIXED: try again if the list is still empty
 const openSubjectModal = () => {
   showSubjectModal.value = true;
+  if (!available.value.length) fetchSubjects();
 };
 
-/*
-|--------------------------------------------------------------------------
-| Topic Modal
-|--------------------------------------------------------------------------
-| Free users see the subscribe prompt. Subscribers get topics loaded from
-| the questions database, so names always match the `topic` column.
-|--------------------------------------------------------------------------
-*/
+/* ---------- Topic modal and instructions ---------- */
 
 const openTopicModal = async (subject) => {
   refreshSubscription();
+
+  if (restricted.value && !appLock.policy.value.allowTopics) {
+    openSubscribePrompt(appLock.policy.value.message);
+    return;
+  }
 
   if (!isSubscribed.value) {
     openSubscribePrompt(
@@ -988,21 +912,11 @@ const openTopicModal = async (subject) => {
   showTopicModal.value = true;
 };
 
-/*
-|--------------------------------------------------------------------------
-| Instructions
-|--------------------------------------------------------------------------
-*/
-
 const openInstructions = () => {
   showInstructions.value = true;
 };
 
-/*
-|--------------------------------------------------------------------------
-| Shuffle Helpers
-|--------------------------------------------------------------------------
-*/
+/* ---------- Shuffle helpers ---------- */
 
 function shuffleArray(array) {
   const arr = [...array];
@@ -1016,28 +930,20 @@ function shuffleArray(array) {
 }
 
 function shuffleQuestionOptions(question) {
-  const entries = Object.entries(question.options || {}).filter(
-    ([, value]) => value !== undefined && value !== null && value !== ""
+  const entries = shuffleArray(
+    Object.entries(question.options || {}).filter(
+      ([, value]) => value !== undefined && value !== null && value !== ""
+    )
   );
 
   const correctText = question.options?.[question.answer];
-
-  for (let i = entries.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [entries[i], entries[j]] = [entries[j], entries[i]];
-  }
-
   const newOptions = {};
   let newAnswer = "";
 
   entries.forEach(([, value], index) => {
     const key = String.fromCharCode(97 + index);
-
     newOptions[key] = value;
-
-    if (value === correctText) {
-      newAnswer = key;
-    }
+    if (value === correctText) newAnswer = key;
   });
 
   return {
@@ -1048,16 +954,7 @@ function shuffleQuestionOptions(question) {
   };
 }
 
-/*
-|--------------------------------------------------------------------------
-| Question Picking Helpers
-|--------------------------------------------------------------------------
-| The pickers return "units": an array of arrays.
-|   - a normal question is a unit of 1:        [q]
-|   - a passage with its questions is a unit:  [q1, q2, q3, q4, q5]
-| Units are shuffled as a whole, so passage questions always stay together.
-|--------------------------------------------------------------------------
-*/
+/* ---------- Question picking helpers ---------- */
 
 const qid = (q) => String(q.id ?? q._id);
 
@@ -1068,14 +965,11 @@ const toUnits = (questions) => questions.map((question) => [question]);
 
 const unitsSize = (units) => units.reduce((sum, unit) => sum + unit.length, 0);
 
-// "all" or empty = no year filter
 const yearOf = (subject) =>
   subject.year && subject.year !== "all" ? subject.year : null;
 
-// English with a chosen year: use ONLY that year's questions, never borrow
 const strictYear = (subject) => isEnglish(subject) && yearOf(subject) !== null;
 
-// Free users can never get past years: "all" becomes the subject's year
 const freeYearOf = (subject) => {
   const year = yearOf(subject);
   if (year !== null) return year;
@@ -1084,13 +978,9 @@ const freeYearOf = (subject) => {
   return fallback === "all" ? null : fallback;
 };
 
-// ---------- passage sets (English only) ----------
-
-// No topics chosen = every topic is wanted
 const wantsTopic = (subject, topic) =>
   !subject.topics?.length || subject.topics.includes(topic);
 
-// The student chose topics, and every one of them is a passage topic
 const onlyPassageTopics = (subject) =>
   !!subject.topics?.length &&
   subject.topics.every((topic) => PASSAGE_TOPICS.includes(topic));
@@ -1102,7 +992,6 @@ const pickPassageUnits = async ({ subject, wanted, year, borrowYears }) => {
   const units = [];
   const usedPassages = [];
   let used = 0;
-
   const jobs = [];
 
   if (wantsTopic(subject, COMPREHENSION_TOPIC)) {
@@ -1124,7 +1013,7 @@ const pickPassageUnits = async ({ subject, wanted, year, borrowYears }) => {
   const addSets = (sets) => {
     for (const set of sets) {
       const size = set.questions.length;
-      if (used + size > budget) continue; // would not fit, skip it
+      if (used + size > budget) continue;
 
       units.push(set.questions);
       usedPassages.push(set.passageId);
@@ -1142,7 +1031,6 @@ const pickPassageUnits = async ({ subject, wanted, year, borrowYears }) => {
       excludeIds: [...usedPassages, ...exclude],
     });
 
-    // Not enough in that year: borrow from other years (subscribers only)
     if (sets.length < count && borrowYears && year !== null) {
       const more = await getPassageSets({
         subject: subject.id,
@@ -1163,8 +1051,6 @@ const pickPassageUnits = async ({ subject, wanted, year, borrowYears }) => {
     return sets;
   };
 
-  // Comprehension and cloze are different passage types, so they can be
-  // fetched at the same time. They are then added in a random order.
   const shuffledJobs = shuffleArray(jobs);
   const fetched = await Promise.all(
     shuffledJobs.map((job) => fetchSets(job, job.count))
@@ -1172,8 +1058,6 @@ const pickPassageUnits = async ({ subject, wanted, year, borrowYears }) => {
 
   fetched.forEach((sets) => addSets(sets));
 
-  // Only passage topics were chosen and extra passages are allowed:
-  // keep adding passages until the exam is full
   if (FILL_WITH_MORE_PASSAGES && fillAll && jobs.length) {
     let attempts = 0;
 
@@ -1191,10 +1075,6 @@ const pickPassageUnits = async ({ subject, wanted, year, borrowYears }) => {
   return units;
 };
 
-// ---------- normal questions ----------
-
-// One request per topic, ALL AT ONCE. Then pick locally, round-robin,
-// 2-3 questions per topic per visit, until wanted is reached.
 const fillFromTopics = async ({
   subject,
   topics,
@@ -1212,7 +1092,7 @@ const fillFromTopics = async ({
         subject: subject.id,
         year,
         topic,
-        limit: wanted + usedIds.size, // enough even if some are already picked
+        limit: wanted + usedIds.size,
         excludePassages,
       })
         .then((rows) => shuffleArray(rows ?? []))
@@ -1245,7 +1125,6 @@ const fillFromTopics = async ({
   }
 };
 
-// Fill from a year with NO topic filter (catches questions that have no topic set)
 const fillWithoutTopic = async ({
   subject,
   wanted,
@@ -1260,7 +1139,7 @@ const fillWithoutTopic = async ({
     (await getQuestions({
       subject: subject.id,
       year,
-      limit: wanted + usedIds.size, // over-fetch, some may be picked already
+      limit: wanted + usedIds.size,
       excludePassages,
     })) ?? [];
 
@@ -1272,14 +1151,11 @@ const fillWithoutTopic = async ({
   }
 };
 
-// Subscribed: selected year first, then borrow from other years until full
-// (never for English with a chosen year)
 const pickSubscribedSingles = async (subject, wanted) => {
   const english = isEnglish(subject);
   const picked = [];
   const usedIds = new Set();
 
-  // English: the two passage topics are served as full sets, never as singles
   const dropPassageTopics = (list) =>
     english ? list.filter((topic) => !PASSAGE_TOPICS.includes(topic)) : list;
 
@@ -1294,38 +1170,26 @@ const pickSubscribedSingles = async (subject, wanted) => {
     topics = dropPassageTopics(list.map((t) => t.topic));
   }
 
-  const year = yearOf(subject); // null means "All Years"
+  const year = yearOf(subject);
   const excludePassages = english;
+  const base = { subject, wanted, picked, usedIds, excludePassages };
 
-  // 1) Selected year, spread across topics
-  await fillFromTopics({
-    subject, topics, wanted, year, picked, usedIds, excludePassages,
-  });
+  await fillFromTopics({ ...base, topics, year });
 
-  // 2) Selected year, any question (only if the user didn't pick specific topics)
   if (chosenTopics.length === 0) {
-    await fillWithoutTopic({
-      subject, wanted, year, picked, usedIds, excludePassages,
-    });
+    await fillWithoutTopic({ ...base, year });
   }
 
-  // 3) Still short: borrow from the other years (not for English with a chosen year)
   if (picked.length < wanted && year !== null && !strictYear(subject)) {
-    await fillFromTopics({
-      subject, topics, wanted, year: null, picked, usedIds, excludePassages,
-    });
+    await fillFromTopics({ ...base, topics, year: null });
 
     if (chosenTopics.length === 0) {
-      await fillWithoutTopic({
-        subject, wanted, year: null, picked, usedIds, excludePassages,
-      });
+      await fillWithoutTopic({ ...base, year: null });
     }
   }
 
   return picked;
 };
-
-// ---------- one subject -> units ----------
 
 const pickSubscribedUnits = async (subject, wanted) => {
   const english = isEnglish(subject);
@@ -1340,7 +1204,6 @@ const pickSubscribedUnits = async (subject, wanted) => {
       })
     : [];
 
-  // Only Comprehension / Cloze topics were chosen: the passages are the exam
   if (english && onlyPassageTopics(subject)) return passageUnits;
 
   const remaining = wanted - unitsSize(passageUnits);
@@ -1350,7 +1213,6 @@ const pickSubscribedUnits = async (subject, wanted) => {
   return [...passageUnits, ...toUnits(singles)];
 };
 
-// Free: one fixed year only, never add more
 const pickFreeUnits = async (subject, wanted) => {
   const english = isEnglish(subject);
   const year = freeYearOf(subject);
@@ -1374,17 +1236,12 @@ const pickFreeUnits = async (subject, wanted) => {
   return [...passageUnits, ...toUnits(singles)];
 };
 
-/*
-|--------------------------------------------------------------------------
-| Start Exam
-|--------------------------------------------------------------------------
-*/
+/* ---------- Start exam ---------- */
 
 const startExam = async () => {
   if (isStarting.value) return;
 
   appState.value.reviewQuestions = false;
-  // Forget any old result that was being previewed
   appState.value.selectedSubjectsView = [];
   appState.value.examQuestionsView = [];
   appState.value.examResult = null;
@@ -1405,7 +1262,9 @@ const startExam = async () => {
     if (DEBUG_TIMING) console.time("startExam total");
 
     refreshSubscription();
-    const subscribed = isSubscribed.value;
+    await appLock.init(); // saved lock, works offline
+    applyLock();
+    const subscribed = isSubscribed.value && !restricted.value;
 
     appState.value.selectedSubjects = selectedSubjects.value;
 
@@ -1416,7 +1275,6 @@ const startExam = async () => {
       shuffleOptions: shuffleOptions.value,
     };
 
-    // All subjects are picked at the same time
     const perSubject = await Promise.all(
       selectedSubjects.value.map(async (subject) => {
         const wanted = Number(subject.questions) || 0;
@@ -1430,31 +1288,25 @@ const startExam = async () => {
 
         if (DEBUG_TIMING) console.timeEnd(label);
 
-        // shuffle whole units, so passage questions stay together
-        if (shuffleQuestions.value) {
-          units = shuffleArray(units);
-        }
+        if (shuffleQuestions.value) units = shuffleArray(units);
 
         let questions = units.flat();
 
         if (shuffleOptions.value) {
-          questions = questions.map((question) =>
-            shuffleQuestionOptions(question)
-          );
+          questions = questions.map(shuffleQuestionOptions);
         }
 
         return { questions, wanted };
       })
     );
 
-    // Promise.all keeps the order of selectedSubjects
     const examQuestions = perSubject.flatMap((item) => item.questions);
     const requested = perSubject.reduce((sum, item) => sum + item.wanted, 0);
 
     if (DEBUG_TIMING) console.timeEnd("startExam total");
 
     if (examQuestions.length === 0) {
-      if (!subscribed) {
+      if (!subscribed && !restricted.value) {
         openSubscribePrompt(
           "No free questions are available for this selection. Subscribe to unlock all years and topics."
         );
@@ -1466,9 +1318,7 @@ const startExam = async () => {
 
     appState.value.examQuestions = examQuestions;
 
-    // Free user got fewer questions than requested: show the prompt first.
-    // The exam opens when the prompt closes (see the watch on showSubscribe).
-    if (!subscribed && examQuestions.length < requested) {
+    if (!restricted.value && !subscribed && examQuestions.length < requested) {
       pendingExam.value = true;
       openSubscribePrompt(
         `Only ${examQuestions.length} of ${requested} questions are available on the free plan. Subscribe to get the full set.`
@@ -1491,54 +1341,32 @@ const startExam = async () => {
   }
 };
 
-/*
-|--------------------------------------------------------------------------
-| Watch Selected Subjects
-|--------------------------------------------------------------------------
-*/
+/* ---------- Watchers, navigation, lifecycle ---------- */
+
+const refreshLock = () => appLock.refresh();
 
 watch(
   selectedSubjects,
   (subjects) => {
     subjects.forEach((subject) => {
-      if (!subject.year) {
-        subject.year = defaultYearFor(subject);
-      }
-
-      if (!subject.topics) {
-        subject.topics = [];
-      }
-
+      if (!subject.year) subject.year = defaultYearFor(subject);
+      if (!subject.topics) subject.topics = [];
       if (!subject.questions) {
         subject.questions = getDefaultQuestions(subject.id);
       }
-
       if (!subject.questionOptions) {
         subject.questionOptions = [...QUESTION_OPTIONS];
       }
     });
   },
-  {
-    immediate: true,
-    deep: true,
-  }
+  { immediate: true, deep: true }
 );
 
-/*
-|--------------------------------------------------------------------------
-| Go Home
-|--------------------------------------------------------------------------
-*/
+watch([restricted, selectedSubjects], applyLock, { deep: true });
 
 const goHome = () => {
   emit("gohome");
 };
-
-/*
-|--------------------------------------------------------------------------
-| Lifecycle
-|--------------------------------------------------------------------------
-*/
 
 onMounted(() => {
   refreshSubscription();
@@ -1566,9 +1394,16 @@ onMounted(() => {
   }
 
   fetchSubjects();
+
+  // Read the saved lock first, then get the latest from the server
+  useSoftwareSecurity().initialize().catch(console.error);
+  appLock.init().then(refreshLock);
+  window.addEventListener("online", refreshLock);
 });
 
+onBeforeUnmount(() => window.removeEventListener("online", refreshLock));
 </script>
+
 <style scoped>
 /* Responsive, app-like layout polish for phones, tablets and desktop. */
 :deep(*) {
