@@ -31,7 +31,7 @@ const check = () => {
     if (Notification.permission === "default") mode.value = "allow";
     else if (Notification.permission === "denied") mode.value = "blocked";
   }
-});
+};
 
 // Check again when the user comes back from Settings
 onMounted(() => {
