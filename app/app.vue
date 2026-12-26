@@ -1,5 +1,6 @@
 <template>
   <div>
+  <UpdateNotice />
     <VitePwaManifest />
 
   <div

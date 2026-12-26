@@ -5,6 +5,12 @@
   "identifier": "com.virex.cbt",
 
   "plugins": {
+    "plugins": {
+  "hot-update": {
+    "manifestUrl": "https://www.app.examtips.abanise.com/ota/manifest.json",
+   "pubkeys": ["RWQjsNehV5QJmG7IkjIuTcz9SqUsNhZ3cdkzpG6Psx0Fbpw5IBJtkMP8"]
+  }
+},
     "fs": {
       "requireLiteralLeadingDot": false
     },

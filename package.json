@@ -57,6 +57,7 @@
     "nuxt": "^4.5.0",
     "sql.js": "^1.17.0",
     "tailwindcss": "^4.3.3",
+    "tauri-plugin-hot-update-api": "^0.1.0",
     "tauri-plugin-keyring-store-api": "^0.2.0",
     "typescript": "^7.0.2",
     "vue": "^3.5.40",

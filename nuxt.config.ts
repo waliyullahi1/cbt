@@ -3,7 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 
 const host = process.env.TAURI_DEV_HOST;
 const isTauriBuild = Boolean(process.env.TAURI_ENV_PLATFORM);
-
+const UI_VERSION = "1.0.1";
 const apiUrl =
   process.env.NUXT_PUBLIC_API_URL ||
   "https://www.api.examtips.abanise.com";
@@ -133,6 +133,7 @@ export default defineNuxtConfig({
       globIgnores: [
         "**/db/**",
         "**/.well-known/**",
+        "**/ota/**",
       ],
 
       maximumFileSizeToCacheInBytes:
@@ -388,7 +389,7 @@ export default defineNuxtConfig({
     // Private server-side keys.
     mapboxSecret:
       process.env.MAPBOX_SECRET || "",
-
+   
     geminiApiKey:
       process.env.GEMINI_API_KEY || "",
 
@@ -396,7 +397,8 @@ export default defineNuxtConfig({
       projectName: "ExamTips",
 
       apiUrl,
-
+       uiVersion: UI_VERSION,
+    uiNotes: "New design and improvements.",
       // Web Push.
       vapidPublicKey:
         process.env.NUXT_PUBLIC_VAPID_PUBLIC_KEY || "",
