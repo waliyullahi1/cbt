@@ -628,18 +628,7 @@ const dashboardItems = [
     route: "/practice/utme",
     component: "ExamRuiz",
   },
-  {
-    title: "Teacher Market",
-    description: "Discover  teachers and connect with qualified tutors.",
-    shortDescription: "Find experienced .",
-    icon: "ph:users-three",
-    class: "bg-pink-100 text-pink-900",
-    circle: "bg-[#FCE7F3]",
-    iconColor: "text-[#DB2777]",
-    soft: "bg-[#FEF4FA] border-[#FCE7F3] hover:border-[#DB2777]/40",
-    route: "/teacher-market",
-    component: "TEACHERMARKETPLACE",
-  },
+  
 ]
 
 // ============================================================
