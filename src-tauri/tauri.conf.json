@@ -1,16 +1,14 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "ExamTips",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "identifier": "com.virex.cbt",
 
   "plugins": {
-    "plugins": {
-  "hot-update": {
-    "manifestUrl": "https://www.app.examtips.abanise.com/ota/manifest.json",
-   "pubkeys": ["RWQjsNehV5QJmG7IkjIuTcz9SqUsNhZ3cdkzpG6Psx0Fbpw5IBJtkMP8"]
-  }
-},
+    "hot-update": {
+      "manifestUrl": "https://www.app.examtips.abanise.com/ota/manifest.json",
+      "pubkeys": ["RWQjsNehV5QJmG7IkjIuTcz9SqUsNhZ3cdkzpG6Psx0Fbpw5IBJtkMP8"]
+    },
     "fs": {
       "requireLiteralLeadingDot": false
     },
@@ -70,7 +68,6 @@
         "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-pinch"
       }
     ],
-
     "security": {
       "csp": null
     }
@@ -79,7 +76,6 @@
   "bundle": {
     "active": true,
     "targets": "all",
-
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -87,24 +83,20 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-
     "resources": [
       "resources/dictionary.db",
       "resources/questions.db",
       "resources/lessons.db"
     ],
-
     "windows": {
       "webviewInstallMode": {
         "type": "offlineInstaller",
         "silent": true
       },
-
       "wix": {
         "bannerPath": "installer-assets/wix-banner.bmp",
         "dialogImagePath": "installer-assets/wix-dialog.bmp"
       },
-
       "nsis": {
         "installerIcon": "icons/icon.ico",
         "uninstallerIcon": "icons/icon.ico",
@@ -112,7 +104,6 @@
         "sidebarImage": "installer-assets/nsis-sidebar.bmp"
       }
     },
-
     "android": {
       "debugApplicationIdSuffix": ".debug"
     }
