@@ -630,8 +630,8 @@ const dashboardItems = [
   },
   {
     title: "Teacher Market",
-    description: "Discover  teachers and",
-    shortDescription: "Find experienced teachers for your preferred subjects.",
+    description: "Discover  teachers and connect with qualified tutors.",
+    shortDescription: ".",
     icon: "ph:users-three",
     class: "bg-pink-100 text-pink-900",
     circle: "bg-[#FCE7F3]",
