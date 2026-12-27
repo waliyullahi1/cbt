@@ -1,10 +1,10 @@
 {
-  "version": "1.0.4",
-  "createdAt": "2026-12-27T18:19:09.1871571Z",
+  "version": "1.0.5",
+  "createdAt": "2026-12-27T18:43:09.9328226Z",
   "minShellVersion": "0.1.5",
   "archive": {
-    "url": "https://www.app.examtips.abanise.com/ota/bundle-1.0.4.tar.gz",
-    "sha256": "f5690db283e73c19c66944b49888816d9d2bb2d9a188ea79f6b4bca16f1f6eb5",
-    "size": 39707372
+    "url": "https://www.app.examtips.abanise.com/ota/bundle-1.0.5.tar.gz",
+    "sha256": "2759c8d8a2c135d553a765c8d7f4b58036df713bfe02fdc247abacb8b2ac097e",
+    "size": 39702450
   }
 }

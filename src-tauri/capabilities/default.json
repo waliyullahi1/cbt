@@ -5,6 +5,7 @@
   "windows": ["main", "exam-window", "splashscreen"],
   "permissions": [
     "core:default",
+    "hot-update:default",
     "store:default",
     "opener:default",
     "notification:default",
