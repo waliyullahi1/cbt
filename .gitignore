@@ -22,9 +22,7 @@ logs
 # Android release signing
 src-tauri/gen/android/keystore.properties
 src-tauri/gen/android/app/google-services.json
-public/db/questions.db
-public/db/dictionary.db
-public/db/lessons.db
+
 *.jks
 *.keystore
 
