@@ -1,3 +1,4 @@
+
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from "vue";
 import { isTauri } from "@tauri-apps/api/core";
@@ -8,23 +9,24 @@ const auth = useExamTipsAuth();
 const mode = ref("");
 const busy = ref(false);
 const error = ref("");
+const dismissed = ref(false);
 
 const steps = [
   {
-    title: "Open the menu",
-    text: "Click the three horizontal lines (☰) at the top of the page.",
+    title: "Open the menu ☰",
+    text: "Tap the three-line menu at the top or bottom of the website.",
   },
   {
-    title: "Find the install option",
-    text: "Open the menu and locate the app installation/download option.",
+    title: "Find Download App",
+    text: "Select the app installation or download option.",
   },
   {
     title: "Install ExamTips",
-    text: "Follow the instructions to install ExamTips on your device.",
+    text: "Follow the instructions to install the app.",
   },
   {
-    title: "Log in and start exploring",
-    text: "Open the app, create an account or log in, and start exploring!",
+    title: "Start learning!",
+    text: "Open ExamTips, sign up or log in, and start practising.",
   },
 ];
 
@@ -34,7 +36,8 @@ const loggedIn = computed(() => {
 });
 
 const show = computed(() =>
-  mode.value === "install" || (!!mode.value && loggedIn.value)
+  !dismissed.value &&
+  (mode.value === "install" || (!!mode.value && loggedIn.value))
 );
 
 const isIOS = () =>
@@ -47,7 +50,7 @@ const isInstalled = () =>
   navigator.standalone === true;
 
 const check = () => {
-  if (isTauri()) return;
+  if (isTauri() || dismissed.value) return;
 
   mode.value = "";
 
@@ -74,6 +77,11 @@ onBeforeUnmount(() => {
   document.removeEventListener("visibilitychange", check);
 });
 
+const close = () => {
+  dismissed.value = true;
+  mode.value = "";
+};
+
 const allow = async () => {
   busy.value = true;
   error.value = "";
@@ -89,19 +97,11 @@ const allow = async () => {
     }
   } catch (e) {
     console.error("Enable notifications failed:", e);
-
-    // Keep the popup open so the error message can be seen
     error.value =
       "Something went wrong. Please check your internet connection and try again.";
   } finally {
     busy.value = false;
   }
-};
-
-const close = () => {
-  mode.value = "";
-  // Stop the popup from coming back when the user switches tabs
-  document.removeEventListener("visibilitychange", check);
 };
 </script>
 
@@ -111,7 +111,7 @@ const close = () => {
     class="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4"
   >
     <div
-      class="relative max-h-full w-full max-w-md overflow-y-auto rounded-3xl bg-white text-[#0A2A66] shadow-2xl"
+      class="relative max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-3xl bg-white text-[#0A2A66] shadow-2xl"
     >
       <!-- Close -->
       <button
@@ -123,35 +123,57 @@ const close = () => {
         <Icon name="lucide:x" class="h-5 w-5" />
       </button>
 
-      <!-- HOW TO GET STARTED -->
+      <!-- GET STARTED -->
       <template v-if="mode === 'install'">
-        <div class="bg-gradient-to-br from-[#1F319D] to-[#2865E8] px-6 pb-7 pt-14 text-center text-white">
-          <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-white/15">
-            <Icon name="lucide:smartphone" class="h-9 w-9" />
+        <div
+          class="bg-gradient-to-br from-[#1F319D] to-[#2865E8] px-6 pb-6 pt-12 text-center text-white"
+        >
+          <div
+            class="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-white/15"
+          >
+            <Icon name="lucide:graduation-cap" class="h-8 w-8" />
           </div>
 
           <h2 class="text-xl font-extrabold">
-            📲 How to get started with ExamTips app!
+            Welcome to ExamTips! 🎓
           </h2>
+
+          <p class="mt-2 text-sm text-blue-100">
+            Get started in just a few steps.
+          </p>
         </div>
 
-        <div class="p-6">
+        <div class="p-5">
           <div class="space-y-4">
-            <div v-for="(step, i) in steps" :key="step.title" class="flex gap-3">
-              <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-100 text-sm font-bold text-blue-700">
+            <div
+              v-for="(step, i) in steps"
+              :key="step.title"
+              class="flex gap-3"
+            >
+              <span
+                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-100 text-sm font-bold text-blue-700"
+              >
                 {{ i + 1 }}
               </span>
+
               <div>
                 <p class="text-sm font-bold">{{ step.title }}</p>
-                <p class="text-xs leading-relaxed text-slate-500">{{ step.text }}</p>
+                <p class="text-xs leading-relaxed text-slate-500">
+                  {{ step.text }}
+                </p>
               </div>
             </div>
           </div>
 
-          <div class="mt-5 rounded-xl bg-blue-50 p-3 text-xs leading-relaxed text-blue-800">
-            <p>🎓 Get ready to practise 100,000+ questions and prepare for JAMB, WAEC and NECO.</p>
-            <p class="mt-2">🔥 Don't just visit the website. Get started today!</p>
-            <p class="mt-2 font-bold">ExamTips – Learn · Practice · Succeed! 🚀</p>
+          <div class="mt-5 rounded-xl bg-blue-50 p-3">
+            <p class="text-xs leading-relaxed text-blue-800">
+              📚 Access 100,000+ practice questions and prepare for
+              JAMB, WAEC and NECO.
+            </p>
+
+            <p class="mt-2 text-xs font-bold text-[#1F319D]">
+              Don't just visit. Start learning today! 🚀
+            </p>
           </div>
 
           <button
@@ -159,7 +181,7 @@ const close = () => {
             @click="close"
             class="mt-5 w-full rounded-full bg-[#1F319D] py-3 text-sm font-bold text-white"
           >
-            Got it
+            Got it, let's go!
           </button>
         </div>
       </template>
@@ -167,7 +189,9 @@ const close = () => {
       <!-- ALLOW NOTIFICATIONS -->
       <template v-else-if="mode === 'allow'">
         <div class="px-6 pb-5 pt-9 text-center">
-          <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-50 text-[#1F319D]">
+          <div
+            class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-50 text-[#1F319D]"
+          >
             <Icon name="lucide:bell-ring" class="h-9 w-9" />
           </div>
 
@@ -176,25 +200,31 @@ const close = () => {
           </h2>
 
           <p class="mt-2 text-sm leading-relaxed text-slate-500">
-            Don't miss important learning opportunities. Turn on notifications
-            to stay informed and keep your preparation on track.
+            Turn on notifications to receive study reminders,
+            new lessons and important exam updates.
           </p>
         </div>
 
         <div class="mx-6 space-y-3 rounded-2xl bg-slate-50 p-4">
           <div class="flex items-center gap-3">
             <Icon name="lucide:book-open" class="h-5 w-5 text-blue-600" />
-            <span class="text-sm text-slate-700">New lessons and study materials</span>
+            <span class="text-sm text-slate-700">
+              New lessons and study materials
+            </span>
           </div>
 
           <div class="flex items-center gap-3">
             <Icon name="lucide:graduation-cap" class="h-5 w-5 text-blue-600" />
-            <span class="text-sm text-slate-700">Important JAMB, WAEC and NECO updates</span>
+            <span class="text-sm text-slate-700">
+              JAMB, WAEC and NECO updates
+            </span>
           </div>
 
           <div class="flex items-center gap-3">
             <Icon name="lucide:bell" class="h-5 w-5 text-blue-600" />
-            <span class="text-sm text-slate-700">Study reminders and announcements</span>
+            <span class="text-sm text-slate-700">
+              Study reminders and announcements
+            </span>
           </div>
         </div>
 
@@ -221,7 +251,9 @@ const close = () => {
       <!-- BLOCKED NOTIFICATIONS -->
       <template v-else>
         <div class="px-6 pb-4 pt-9 text-center">
-          <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-orange-50 text-orange-500">
+          <div
+            class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-orange-50 text-orange-500"
+          >
             <Icon name="lucide:bell-off" class="h-9 w-9" />
           </div>
 
@@ -230,28 +262,30 @@ const close = () => {
           </h2>
 
           <p class="mt-2 text-sm leading-relaxed text-slate-500">
-            Your device is currently blocking ExamTips notifications.
-            You can enable them anytime in your device settings.
+            Enable ExamTips notifications in your device settings
+            to receive important updates.
           </p>
         </div>
 
         <div class="mx-6 rounded-2xl bg-slate-50 p-4">
-          <h3 class="mb-3 text-sm font-bold">How to turn them back on</h3>
+          <h3 class="mb-3 text-sm font-bold">
+            How to enable notifications
+          </h3>
 
           <div class="space-y-3 text-sm text-slate-600">
             <p>
-              <b>iPhone:</b> Open Settings → Notifications → ExamTips
+              <b>iPhone:</b> Settings → Notifications → ExamTips
               → Allow Notifications.
             </p>
 
             <p>
-              <b>Android:</b> Open Settings → Apps → ExamTips
+              <b>Android:</b> Settings → Apps → ExamTips
               → Notifications → Allow.
             </p>
 
             <p>
-              <b>Computer:</b> Open your browser's site settings,
-              find ExamTips and change Notifications to Allow.
+              <b>Computer:</b> Browser settings → Site settings
+              → ExamTips → Notifications → Allow.
             </p>
           </div>
         </div>
